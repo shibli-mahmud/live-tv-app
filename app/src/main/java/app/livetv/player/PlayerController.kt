@@ -150,7 +150,33 @@ class PlayerController(context: Context, private val http: OkHttpClient) : Playe
     }
 
     /** Tune to a channel from link 1 (resets failover). */
+    /** True while the Home hero plays a muted, lowest-variant preview. */
+    var previewing = false
+        private set
+
+    /** Home hero live preview (HANDOVER §4.3): muted, lowest variant. Keeps playing if it's already this channel. */
+    fun preview(ch: Channel) {
+        val live = _state.value.phase.let { it == Phase.PLAYING || it == Phase.BUFFERING || it == Phase.STARTING }
+        player.volume = 0f
+        player.trackSelectionParameters = player.trackSelectionParameters.withQuality(quality).buildUpon().setForceLowestBitrate(true).build()
+        previewing = true
+        if (channel?.id == ch.id && live) return
+        start(ch)
+    }
+
     override fun tune(ch: Channel) {
+        if (previewing) {
+            previewing = false
+            player.volume = 1f
+            player.trackSelectionParameters = player.trackSelectionParameters.withQuality(quality)
+            // The preview is already this channel: keep the stream, just unmute and let ABR climb.
+            val live = _state.value.phase.let { it == Phase.PLAYING || it == Phase.BUFFERING || it == Phase.STARTING }
+            if (channel?.id == ch.id && live) return
+        }
+        start(ch)
+    }
+
+    private fun start(ch: Channel) {
         channel = ch
         failover = Failover(ch.streams.size.coerceAtLeast(1))
         lastHeight = 0
@@ -173,7 +199,7 @@ class PlayerController(context: Context, private val http: OkHttpClient) : Playe
 
     override fun setQuality(q: Quality) {
         quality = q
-        player.trackSelectionParameters = player.trackSelectionParameters.withQuality(q)
+        if (!previewing) player.trackSelectionParameters = player.trackSelectionParameters.withQuality(q)
     }
 
     /** Available video heights of the current stream, highest first (for the quality picker). */

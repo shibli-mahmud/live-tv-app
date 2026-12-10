@@ -8,6 +8,7 @@ import androidx.activity.viewModels
 import app.livetv.ui.AppRoot
 import app.livetv.ui.AppViewModel
 import app.livetv.ui.Screen
+import app.livetv.ui.tv.player.KeyTarget
 import app.livetv.ui.tv.player.TvKeyHandler
 
 class MainActivity : ComponentActivity() {
@@ -19,14 +20,16 @@ class MainActivity : ComponentActivity() {
         setContent { AppRoot(vm, onExit = { finish() }) }
     }
 
-    /** In the player every remote key goes to the overlay state machine, whatever has focus. */
+    /** On the TV player and TV Home every remote key goes to that screen's state machine, whatever has focus. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (vm.screen.value == Screen.PLAYER) {
-            val m = vm.machine.value
-            if (m != null) {
-                val h = keys?.takeIf { it.machine === m } ?: TvKeyHandler(m).also { keys = it }
-                if (h.handle(event)) return true
-            }
+        val target: KeyTarget? = when (vm.screen.value) {
+            Screen.PLAYER -> vm.machine.value
+            Screen.HOME -> vm.home
+            else -> null
+        }
+        if (target != null) {
+            val h = keys?.takeIf { it.target === target } ?: TvKeyHandler(target).also { keys = it }
+            if (h.handle(event)) return true
         }
         return super.dispatchKeyEvent(event)
     }

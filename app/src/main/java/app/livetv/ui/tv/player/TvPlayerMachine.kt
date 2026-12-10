@@ -24,6 +24,12 @@ import java.util.Locale
 /** Remote keys after mapping Android key codes (HANDOVER §4.1 remote map). */
 enum class RKey { UP, DOWN, LEFT, RIGHT, OK, HOLD, BACK, CH_UP, CH_DOWN }
 
+/** Anything driven by the remote through [TvKeyHandler]. */
+interface KeyTarget {
+    fun onKey(k: RKey)
+    fun onDigit(d: Int) {}
+}
+
 /** The one exclusive overlay on top of the video (HANDOVER §4.1 items 1–11). Toast and buffering are independent. */
 sealed interface Overlay {
     data object None : Overlay
@@ -71,7 +77,7 @@ class TvPlayerMachine(
     private val onWatched: (String) -> Unit = {},
     private val onToggleFavorite: (String) -> Unit = {},
     private val onQualityMode: (Quality) -> Unit = {},
-) {
+) : KeyTarget {
     var lineup: Lineup = lineup
         private set
 
@@ -150,6 +156,10 @@ class TvPlayerMachine(
         if (q != s.quality) port.setQuality(q)
         set { it.copy(current = e, overlay = Overlay.None, quality = q) }
         port.tune(e.channel)
+        // Handoff from the Home preview: the stream is already playing, so no READY transition will arrive.
+        if (port.state.value.phase == Phase.PLAYING && port.state.value.channelId == e.channel.id) {
+            bannerOnReady = false; set { it.copy(buffering = false) }; showBanner()
+        }
         onWatched(e.channel.id)
     }
 
@@ -208,7 +218,7 @@ class TvPlayerMachine(
         toast(if (has) "Removed from Favorites" else "Added to Favorites")
     }
 
-    private fun openSwitcher() {
+    fun openSwitcher() {
         val cur = s.current ?: return
         cancel("banner"); cancel("exit")
         set { it.copy(overlay = Overlay.Switcher(false, cur.categoryIndex, cur.indexInCategory)) }
@@ -236,12 +246,12 @@ class TvPlayerMachine(
 
     // ------------------------------------------------------------------ keys
 
-    fun onDigit(d: Int) {
+    override fun onDigit(d: Int) {
         if (s.current == null) return
         digit(d)
     }
 
-    fun onKey(k: RKey) {
+    override fun onKey(k: RKey) {
         val cur = s.current ?: return
         when (val o = s.overlay) {
             is Overlay.Number -> {

@@ -27,6 +27,7 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
     val isTv = vm.graph.isTv
     LtvTheme(isTv) {
         val screen by vm.screen.collectAsState()
+        androidx.compose.runtime.LaunchedEffect(Unit) { vm.exit.collect { onExit() } }
         val machine by vm.machine.collectAsState()
         val m = machine
         when {
@@ -38,7 +39,11 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
                 BackHandler { m.onKey(app.livetv.ui.tv.player.RKey.BACK) }
                 TvPlayerScreen(m, vm.graph.player) { aspect -> VideoSurface(vm.graph.player.player, aspect) }
             }
-            else -> TvHome(vm, onExit)
+            else -> {
+                val previewOn by vm.previewOn.collectAsState()
+                BackHandler { vm.home.onKey(app.livetv.ui.tv.player.RKey.BACK) }
+                TvHome(vm.home, previewOn) { VideoSurface(vm.graph.player.player, aspect = 2) }
+            }
         }
     }
 }

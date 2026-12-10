@@ -53,8 +53,8 @@ fun TvPlayerScreen(machine: TvPlayerMachine, port: PlayerPort, video: @Composabl
  * Android key codes -> [RKey] (HANDOVER §4.1 remote map). OK acts on key-up so a long press (≥500 ms or the
  * system long-press flag) becomes HOLD (toggle favorite) instead.
  */
-class TvKeyHandler(val machine: TvPlayerMachine) {
-    private val m get() = machine
+class TvKeyHandler(val target: KeyTarget) {
+    private val m get() = target
     private var okDownAt = -1L
     private var held = false
 
