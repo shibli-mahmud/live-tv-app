@@ -1,0 +1,17 @@
+# Hand-written baseline profile (P6): AOT-compile the app, the JSON parser and the UI/player stacks at install
+# so a cheap TV box doesn't JIT its way through the 3 MB channel list and the first frames.
+HSPLapp/livetv/**->**(**)**
+Lapp/livetv/**;
+HSPLkotlinx/serialization/**->**(**)**
+Lkotlinx/serialization/**;
+HSPLandroidx/compose/runtime/**->**(**)**
+HSPLandroidx/compose/ui/**->**(**)**
+HSPLandroidx/compose/foundation/**->**(**)**
+HSPLandroidx/compose/animation/**->**(**)**
+HSPLandroidx/compose/material3/**->**(**)**
+HSPLandroidx/media3/exoplayer/**->**(**)**
+HSPLandroidx/media3/common/**->**(**)**
+HSPLandroidx/datastore/**->**(**)**
+HSPLcoil3/**->**(**)**
+HSPLokhttp3/**->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
