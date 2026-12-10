@@ -1,0 +1,10 @@
+# PROGRESS
+
+## Questions for owner
+- **Channel numbers:** HANDOVER §2.3 derives 1…N numbering from the old list. The owner later chose fixed cable-style numbers (Bangla 101+, Bangla News 301+, Sports 401+ …) which `channels.json` now carries as `number`. **Default: use `number` when present, fall back to 1…N.** Unit-test targets ("2,058 channels", "Bangla News = 85..100") are adapted to the current list.
+- **minSdk 21:** the newest AndroidX releases need API 23/24. To keep Android 5 boxes working, libraries are pinned to the last minSdk-21 releases (Compose BOM 2025.11.01, tv-material 1.0.1, Media3 1.8.0, Activity 1.11, Core 1.17, Lifecycle 2.9.4, DataStore 1.1.7, WorkManager 2.10.5). Raising minSdk to 23 later unlocks newer versions.
+- **CHANNELS_URL:** `https://raw.githubusercontent.com/shibli-mahmud/my-bdix-playlist/main/channels.json` (public repo created tonight).
+- **Resume like cable TV (owner request):** returning to the app resumes the channel that was playing; "Autoplay last channel on start" defaults to ON on TV, OFF on phone.
+
+## Log
+- P0.1 toolchain: JDK 17, SDK 36 + build-tools 36, Gradle 8.14, Android TV API 28 x86 image installed; phone CPH2269 (Android 12) on USB.

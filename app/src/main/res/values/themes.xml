@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.LiveTv" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_base</item>
+        <item name="android:colorBackground">@color/bg_base</item>
+        <item name="android:statusBarColor">@color/bg_base</item>
+        <item name="android:navigationBarColor">@color/bg_base</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>
