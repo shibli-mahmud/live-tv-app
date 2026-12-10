@@ -12,3 +12,4 @@
 - P1.1 models + parser + Lineup (fixed numbers, fallback 1..N, zap wrap, search, ClearKey parse); 7 unit tests pass — 2f2fec2
 - P1.2 repository (cache→asset→refresh, ETag, WorkManager 6 h), DataStore prefs (favorites, recent 8, last channel, settings); 5 tests pass — 446949a
 - P2.1 theme: LtvColors/Type/Shapes/Spacing/Motion, TV density pinned to 960 dp, Bangla font switch, card/row/button focus + glass; ThemePreview renders (Roborazzi) — 77344e9
+- P2.2 components: ChannelTile+Monogram (logo fade, Coil 15%/50 MB), SignalBars, LiveTag, ResBadge, KeyCap/KeyHint, GlassPanel, ToastPill, Heart, DotsLoader; screenshot recorded. Note: monogram colour follows the §2.3 hash (Jamuna TV = blue #3B5BA8, same as the prototype's hash); the static banner mock hard-codes pink. — 2680e25
