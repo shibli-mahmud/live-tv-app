@@ -10,3 +10,4 @@
 - P0.1 toolchain: JDK 17, SDK 36 + build-tools 36, Gradle 8.14, Android TV API 28 x86 image installed; phone CPH2269 (Android 12) on USB.
 - P0.2 project created (Kotlin 2.3.20, AGP 8.13.2, fonts bundled), assembleDebug passes — 201f101
 - P1.1 models + parser + Lineup (fixed numbers, fallback 1..N, zap wrap, search, ClearKey parse); 7 unit tests pass — 2f2fec2
+- P1.2 repository (cache→asset→refresh, ETag, WorkManager 6 h), DataStore prefs (favorites, recent 8, last channel, settings); 5 tests pass — 446949a
