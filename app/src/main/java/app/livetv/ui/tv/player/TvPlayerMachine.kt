@@ -218,6 +218,36 @@ class TvPlayerMachine(
         toast(if (has) "Removed from Favorites" else "Added to Favorites")
     }
 
+    // ------------------------------------------------------------------ touch actions (phone UI)
+
+    /** Swipe on the video: zap with the ticker, tune 600 ms after the last swipe. */
+    fun zapBy(d: Int) = zap(d)
+
+    /** Single tap on the video toggles the banner. */
+    fun toggleBanner() {
+        if (s.overlay == Overlay.Banner) hideBanner() else if (s.overlay == Overlay.None) showBanner()
+    }
+
+    fun hideBanner() { if (s.overlay == Overlay.Banner) { cancel("banner"); set { it.copy(overlay = Overlay.None) } } }
+
+    fun setAspect(i: Int) = set { it.copy(aspect = i.coerceIn(0, ASPECTS.size - 1)) }
+
+    /** Pick a link (info sheet / panel). */
+    fun selectLink(index: Int) {
+        if (index == port.state.value.link) return toast("Already using link ${index + 1}")
+        pendingLinkToast = index + 1
+        port.useLink(index)
+    }
+
+    fun retry() { s.current?.let(::tune) }
+    fun nextChannel() { s.current?.let { tune(lineup.zap(it, 1)) } }
+
+    /** Quality from the phone chips; Auto / Data saver / Best are remembered. */
+    fun pickQuality(q: Quality) {
+        setQualityMode(q)
+        if (q !is Quality.Fixed) onQualityMode(q)
+    }
+
     fun openSwitcher() {
         val cur = s.current ?: return
         cancel("banner"); cancel("exit")

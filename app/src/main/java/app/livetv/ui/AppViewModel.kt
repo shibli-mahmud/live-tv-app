@@ -65,7 +65,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Live muted preview on the Home hero: on unless turned off or Data saver is on (HANDOVER §4.3). */
     val previewOn: StateFlow<Boolean> = combine(prefs, home.ui.map { it.hero }.distinctUntilChanged()) { p, hero ->
-        p.livePreview && p.quality != QualityMode.DATA_SAVER && hero != null && !hero.channel.isRadio
+        graph.isTv && p.livePreview && p.quality != QualityMode.DATA_SAVER && hero != null && !hero.channel.isRadio
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {

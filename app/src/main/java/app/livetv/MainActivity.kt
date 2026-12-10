@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
 
     /** On the TV player and TV Home every remote key goes to that screen's state machine, whatever has focus. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val target: KeyTarget? = when (vm.screen.value) {
+        val target: KeyTarget? = if (!vm.graph.isTv) null else when (vm.screen.value) {
             Screen.PLAYER -> vm.machine.value
             Screen.HOME -> vm.home
             else -> null
