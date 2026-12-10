@@ -1,6 +1,33 @@
 # PROGRESS
 
+## Summary (morning read, 2026-12-11)
+
+**Install this on the TV:** `dist/LiveTV-0.1.0-release.apk` (3.6 MB, signed with the debug key so it sideloads). Also on GitHub → Releases → v0.1.0 of `shibli-mahmud/live-tv-app`. A debug APK (`dist/LiveTV-0.1.0-debug.apk`) is there too, but it starts much slower (~14 s): use the release one.
+
+**What works (built and verified on the USB phone, CPH2269 Android 12):**
+- 1,980 channels with fixed cable numbers (Bangla News 301–313 …), bundled list + background refresh from the playlist repo (ETag, WorkManager every 6 h), cache fallback, and the toast "Showing channels from X ago" when the refresh fails.
+- Player: one ExoPlayer, HLS/DASH/ClearKey, per-link headers, automatic failover between links (error / 10 s start / 6 s stall), signal level, Auto / Data saver / Best / fixed-resolution quality.
+- **TV:** full remote map (Up/Down/CH zap, Left switcher, Right info/links/quality/aspect, OK banner → list, digits, hold OK = favorite, Back chain + exit hint), Home with a muted live preview that hands off to full screen without re-buffering, opens straight into the last channel (cable-TV behaviour, on by default for TV), first-launch remote guide.
+- **Phone:** Home (ref 05), portrait + landscape player, swipe up/down to zap, left-edge swipe for the list, tap for banner, double-tap favorite, sheets, rotate/immersive.
+- Screens on both: All channels/Category, Search (TV mic when the box has speech), Favorites management (TV move mode, phone drag + swipe), Settings (refresh, autoplay, hide categories, default category, quality, live preview, clear cache, about).
+- Release cold start on the phone: first frame 0.8 s, Home ~0.75 s after launch, no dropped frames.
+
+**Spec-only (built from the spec, no mockup — please review the look):** splash/no-list card, Category/All channels, Search, Favorites management, Settings, TV onboarding, launcher icon + TV banner. Search `// SPEC-ONLY` in the code. Screenshots: `app/build/shots/p4-2-*.png`, `p5-*.png` (regenerate with `gradlew :app:recordRoborazziDebug`).
+
+**Tests:** 76 JVM tests, all passing (`gradlew :app:testDebugUnitTest`). 46 logic tests: lineup, repository, player failover/signal, TV player state machine, remote key mapping, TV Home focus, D-pad focus on the spec-only screens. Plus 30 screenshot tests (TV player 02/03/04 matched by eye, phone 05, all new screens, focus audit).
+
+**Not done / skipped:** P7 blur (not possible over the SurfaceView video; panels stay solid scrims); API 28 TV emulator run (no AVD; your TV is the real test); instrumented on-device key tests (replaced by Robolectric key tests).
+
+**Open questions:** see the next section; each has a default already applied.
+
+
 ## Questions for owner
+- **Wrong logos in the playlist data:** NTV shows the Russian НТВ logo, Channel 24 shows "Нижний Новгород 24". Default: left as-is (data issue in my-bdix-playlist; fix the logo URLs there).
+- **Signing:** release APK is signed with the debug key (fine for sideloading). Default: keep until you want to publish; then create a real keystore (never commit it).
+- **App name:** "Live TV" is temporary (HANDOVER §4.4-7). Default: keep until you pick a name.
+- **Phone Continue card:** shows a colour gradient + logo, not a live frame. Default: keep (a live frame would cost data on mobile).
+- **Autoplay on phone:** defaults OFF on phone (opens Home), ON on TV. Change in Settings.
+- **Favorites on TV:** OK on a favorite enters move mode (per spec), so favorites are played from the Home row, not that screen. Default: keep.
 - **Channel numbers:** HANDOVER §2.3 derives 1…N numbering from the old list. The owner later chose fixed cable-style numbers (Bangla 101+, Bangla News 301+, Sports 401+ …) which `channels.json` now carries as `number`. **Default: use `number` when present, fall back to 1…N.** Unit-test targets ("2,058 channels", "Bangla News = 85..100") are adapted to the current list.
 - **minSdk 21:** the newest AndroidX releases need API 23/24. To keep Android 5 boxes working, libraries are pinned to the last minSdk-21 releases (Compose BOM 2025.11.01, tv-material 1.0.1, Media3 1.8.0, Activity 1.11, Core 1.17, Lifecycle 2.9.4, DataStore 1.1.7, WorkManager 2.10.5). Raising minSdk to 23 later unlocks newer versions.
 - **CHANNELS_URL:** `https://raw.githubusercontent.com/shibli-mahmud/my-bdix-playlist/main/channels.json` (public repo created tonight).
@@ -20,3 +47,4 @@
 - P4.2 spec-only screens (// SPEC-ONLY): splash "Getting channels…" + no-list card with Try again + "Showing channels from X ago" toast; Category/All channels (TV rail + 5-col grid; phone chips + list); Search (TV field + mic via RecognizerIntent when resolvable, 150 ms debounce; phone M3 SearchBar); Favorites (TV OK=move/D-pad/OK drop/Back cancel, hold OK remove; phone drag handle + swipe to remove); Settings (refresh, autoplay, hide categories, default category, quality, live preview, clear cache, about; shared TV/phone); TV onboarding (first launch, drawn remote, Got it). TV hero now has Continue/All channels/Search/Favorites/Settings; phone Home has Search/Settings icons, Favorites "Edit", Channels "See all". Tests: 74 pass (4 new D-pad focus tests) + 11 screenshots build/shots/p4-2-*. Verified on phone: search, back, splash. Found: debug cold start ~7 s parsing the 3 MB list → measure in P6 (release).
 - P5 brand + audit: adaptive launcher icon (bg.base, accent play wedge + 3 signal bars, monochrome layer for themed icons; vector fallback < API 26); TV banner 320×180 dp rendered from Compose (Manrope 800 "Live TV") into drawable-xhdpi/tv_banner.png by BrandArtTest; onboarding done in P4.2; focus audit sheet build/shots/p5-focus-audit.png (card, button, rail item, settings row, search field, mic — unfocused vs focused; switcher/info rows focused in p3-2-*).
 - P6 release: R8 + resource shrinking, hand-written baseline profile (src/main/baseline-prof.txt, installed by profileinstaller), debug-key signing placeholder. assembleRelease → app-release.apk 3.58 MB (budget ~15 MB). Cold start on CPH2269 (release): first frame 784 ms, list parsed 639 ms, Home at ~740 ms, no skipped frames (debug build: ~7 s parse, ~14 s to Home — debug only). Playback verified on the release APK. API 28 TV emulator run skipped (no AVD; owner will test on the real TV).
+- P7: blur skipped — the video is a SurfaceView, which RenderEffect can't blur, so an API 31+ blur would only blur the panel itself; panels keep the solid scrim. Final summary + questions written at the top of this file. Repo pushed to GitHub (public), APKs in dist/ and GitHub release v0.1.0.
