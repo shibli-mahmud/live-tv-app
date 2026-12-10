@@ -63,7 +63,7 @@ sealed interface PlayerEvent {
  * One ExoPlayer for the app's lifetime (HANDOVER §5). Call on the main thread.
  */
 @OptIn(UnstableApi::class)
-class PlayerController(context: Context, private val http: OkHttpClient) {
+class PlayerController(context: Context, private val http: OkHttpClient) : PlayerPort {
 
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -88,13 +88,13 @@ class PlayerController(context: Context, private val http: OkHttpClient) {
         }
 
     private val _state = MutableStateFlow(PlaybackState())
-    val state: StateFlow<PlaybackState> = _state.asStateFlow()
+    override val state: StateFlow<PlaybackState> = _state.asStateFlow()
 
     private val _signal = MutableStateFlow(SignalLevel.Level.OK)
-    val signal: StateFlow<SignalLevel.Level> = _signal.asStateFlow()
+    override val signal: StateFlow<SignalLevel.Level> = _signal.asStateFlow()
 
     private val _events = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 4)
-    val events: SharedFlow<PlayerEvent> = _events
+    override val events: SharedFlow<PlayerEvent> = _events
 
     var quality: Quality = Quality.Auto
         private set
@@ -150,7 +150,7 @@ class PlayerController(context: Context, private val http: OkHttpClient) {
     }
 
     /** Tune to a channel from link 1 (resets failover). */
-    fun tune(ch: Channel) {
+    override fun tune(ch: Channel) {
         channel = ch
         failover = Failover(ch.streams.size.coerceAtLeast(1))
         lastHeight = 0
@@ -162,25 +162,38 @@ class PlayerController(context: Context, private val http: OkHttpClient) {
     }
 
     /** Retry from link 1 (error card "Try again"). */
-    fun retry() { channel?.let(::tune) }
+    override fun retry() { channel?.let(::tune) }
 
     /** Pick a specific link from the info panel. */
-    fun useLink(index: Int) {
+    override fun useLink(index: Int) {
         if (channel == null) return
         apply(failover.manual(index, SystemClock.elapsedRealtime()))
         startTicker()
     }
 
-    fun setQuality(q: Quality) {
+    override fun setQuality(q: Quality) {
         quality = q
         player.trackSelectionParameters = player.trackSelectionParameters.withQuality(q)
     }
 
     /** Available video heights of the current stream, highest first (for the quality picker). */
-    fun availableHeights(): List<Int> = player.currentTracks.groups
+    override fun availableHeights(): List<Int> = player.currentTracks.groups
         .filter { it.type == C.TRACK_TYPE_VIDEO }
         .flatMap { g -> (0 until g.length).map { g.getTrackFormat(it).height } }
         .filter { it > 0 }.distinct().sortedDescending()
+
+    override fun stats(): PlayerStats? {
+        val ch = channel ?: return null
+        val s = _state.value
+        val stream = ch.streams.getOrNull(s.link) ?: return null
+        val fmt = player.videoFormat
+        val kbps = ((fmt?.bitrate?.takeIf { it > 0 } ?: bandwidth.bitrateEstimate.toInt()) / 1000).coerceAtLeast(0)
+        val host = runCatching { java.net.URI(stream.url).host }.getOrNull() ?: ""
+        val buf = ((player.bufferedPosition - player.currentPosition).coerceAtLeast(0)) / 1000f
+        val dropped = player.videoDecoderCounters?.droppedBufferCount ?: 0
+        val type = when (stream.type) { "dash" -> "DASH"; "direct" -> "Direct"; else -> "HLS" }
+        return PlayerStats(type, fmt?.height ?: 0, kbps, s.link + 1, s.linkCount, host, buf, dropped)
+    }
 
     fun stop() {
         ticker?.cancel()
