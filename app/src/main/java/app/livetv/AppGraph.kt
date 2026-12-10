@@ -8,6 +8,7 @@ import app.livetv.data.ChannelRepository
 import app.livetv.data.FileListStore
 import app.livetv.data.OkHttpListFetcher
 import app.livetv.data.UserPrefs
+import app.livetv.player.PlayerController
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -27,6 +28,8 @@ class AppGraph private constructor(context: Context) {
         .build()
     val repository = ChannelRepository(FileListStore(app), OkHttpListFetcher(http))
     val prefs = UserPrefs(app, isTv)
+    /** Created on first use (main thread). */
+    val player: PlayerController by lazy { PlayerController(app, http) }
 
     companion object {
         @Volatile private var instance: AppGraph? = null
