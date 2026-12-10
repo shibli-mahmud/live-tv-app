@@ -62,6 +62,8 @@ fun PhoneHome(
     onPlay: (Lineup.Entry) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
+    onFavorites: () -> Unit = {},
+    onAllChannels: (String) -> Unit = {},
 ) {
     val last = prefs.lastChannel?.let { lineup[it] }
     val favs = prefs.favorites.mapNotNull { lineup[it] }
@@ -92,10 +94,14 @@ fun PhoneHome(
             if (hero != null) item(key = "continue", contentType = "continue") {
                 ContinueCard(hero, isLast = last != null) { onPlay(hero) }
             }
-            if (favs.isNotEmpty()) item(key = "favs", contentType = "row") { CardRow("Favorites", favs, onPlay) }
+            if (favs.isNotEmpty()) item(key = "favs", contentType = "row") { CardRow("Favorites", favs, onPlay, "Edit", onFavorites) }
             if (recent.isNotEmpty()) item(key = "recent", contentType = "row") { CardRow("Recently watched", recent, onPlay) }
             item(key = "chips", contentType = "chips") {
-                Chips(lineup.categories, cat, Modifier.padding(top = 22.dp, bottom = 10.dp)) { cat = it }
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Channels", Modifier.weight(1f), color = LtvColors.textPrimary, style = ts(17.sp, 700))
+                    Text("See all", Modifier.clip(RoundedCornerShape(50)).clickable { onAllChannels(cat) }.padding(horizontal = 10.dp, vertical = 4.dp), color = LtvColors.accent, style = ts(14.sp, 700))
+                }
+                Chips(lineup.categories, cat, Modifier.padding(top = 10.dp, bottom = 10.dp)) { cat = it }
             }
             items(list, key = { it.channel.id }, contentType = { "ch" }) { e ->
                 ChannelRow(e, playing = false, fav = e.channel.id in prefs.favorites, height = 64.dp, number = 40.dp, tileW = 64.dp, tileH = 40.dp, nameSize = 16, showMeta = true) { onPlay(e) }
@@ -138,9 +144,12 @@ private fun ContinueCard(e: Lineup.Entry, isLast: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun CardRow(title: String, items: List<Lineup.Entry>, onPlay: (Lineup.Entry) -> Unit) {
+private fun CardRow(title: String, items: List<Lineup.Entry>, onPlay: (Lineup.Entry) -> Unit, action: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, Modifier.padding(horizontal = 20.dp), color = LtvColors.textPrimary, style = ts(17.sp, 700))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), color = LtvColors.textPrimary, style = ts(17.sp, 700))
+            if (action != null) Text(action, Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 4.dp), color = LtvColors.accent, style = ts(14.sp, 700))
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = { it.channel.id }, contentType = { 0 }) { e ->
                 Column(Modifier.width(112.dp).clickable { onPlay(e) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {

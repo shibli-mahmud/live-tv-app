@@ -51,7 +51,7 @@ class TvHomeMachine(
     private var exitJob: Job? = null
 
     /** Search / Favorites / Settings are added with the spec-only screens (P4.2). */
-    var heroActions: List<HeroAction> = listOf(HeroAction.CONTINUE, HeroAction.ALL)
+    var heroActions: List<HeroAction> = HeroAction.entries.toList()
 
     /** Rows: Favorites, Recently watched, Live Events (if any), then one row per category in order (HANDOVER §4.3). */
     fun setData(lineup: Lineup, prefs: Prefs) {
@@ -74,7 +74,7 @@ class TvHomeMachine(
         _ui.value = s.copy(hero = hero, heroIsLast = last != null, rows = rows, row = newRow, favorites = prefs.favorites.toSet())
     }
 
-    private fun toast(msg: String) {
+    fun toast(msg: String) {
         _ui.value = s.copy(toast = msg, toastId = s.toastId + 1)
         toastJob?.cancel()
         toastJob = scope.launch { delay(3_000); _ui.value = s.copy(toast = null) }

@@ -27,7 +27,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import app.livetv.ui.common.DotsLoader
+import app.livetv.ui.screens.*
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import app.livetv.ui.phone.PhoneHome
 import app.livetv.ui.phone.PhonePlayer
 import app.livetv.ui.theme.LtvColors
@@ -47,8 +50,28 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
         val m = machine
         val l = lineup
         when {
-            screen == Screen.SPLASH || m == null || l == null -> Box(Modifier.fillMaxSize().background(LtvColors.bgBase), contentAlignment = Alignment.Center) {
-                DotsLoader()
+            screen == Screen.NO_LIST -> NoListScreen(isTv, vm::retry)
+            screen == Screen.SPLASH || m == null || l == null -> SplashScreen(isTv)
+            screen == Screen.ONBOARDING -> TvOnboarding(vm::onboardingDone)
+            screen == Screen.SETTINGS -> {
+                val prefs by vm.prefs.collectAsState()
+                val repo by vm.repoState.collectAsState()
+                Box(Modifier.fillMaxSize()) {
+                    SettingsScreen(isTv, l, l.list.categories, prefs, repo.updating, vm, vm::back)
+                    if (!isTv) PhoneToastHost(vm)
+                }
+            }
+            screen == Screen.CATEGORY || screen == Screen.SEARCH || screen == Screen.FAVORITES -> {
+                val prefs by vm.prefs.collectAsState()
+                val start by vm.categoryArg.collectAsState()
+                when {
+                    screen == Screen.CATEGORY && isTv -> TvCategory(l, prefs, start, vm::play, vm::back)
+                    screen == Screen.CATEGORY -> PhoneCategory(l, prefs, start, vm::play, vm::back)
+                    screen == Screen.SEARCH && isTv -> TvSearch(l, prefs, vm::play, vm::back)
+                    screen == Screen.SEARCH -> PhoneSearch(l, prefs, vm::play, vm::back)
+                    isTv -> TvFavorites(l, prefs, { vm.setFavorites(it) }, { vm.toggleFavorite(it) }, vm::back)
+                    else -> PhoneFavorites(l, prefs, vm::play, { vm.setFavorites(it) }, { vm.toggleFavorite(it) }, vm::back)
+                }
             }
             isTv && screen == Screen.PLAYER -> {
                 // Remote BACK arrives via MainActivity.dispatchKeyEvent; this catches gesture/predictive back.
@@ -74,10 +97,21 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
             }
             else -> {
                 val prefs by vm.prefs.collectAsState()
-                PhoneHome(l, prefs, toast = null, onPlay = vm::play, onSearch = {}, onSettings = {})
+                val toast by vm.toast.collectAsState()
+                PhoneHome(
+                    l, prefs, toast, onPlay = vm::play,
+                    onSearch = { vm.open(Screen.SEARCH) }, onSettings = { vm.open(Screen.SETTINGS) },
+                    onFavorites = { vm.open(Screen.FAVORITES) }, onAllChannels = { vm.open(Screen.CATEGORY, it) },
+                )
             }
         }
     }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.PhoneToastHost(vm: AppViewModel) {
+    val t by vm.toast.collectAsState()
+    t?.let { app.livetv.ui.phone.PhoneToast(it, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)) }
 }
 
 /** Landscape phone player: hide the system bars (swipe to peek). */

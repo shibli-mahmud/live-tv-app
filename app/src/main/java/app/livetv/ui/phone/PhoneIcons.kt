@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import app.livetv.ui.theme.LtvColors
 
 /** Line icons from the phone prototype's inline SVGs (24-unit viewBox). */
-enum class PIcon { SEARCH, SETTINGS, BACK, INFO, LIST, ROTATE, PLAY, HEART, CLOSE }
+enum class PIcon { SEARCH, SETTINGS, BACK, INFO, LIST, ROTATE, PLAY, HEART, CLOSE, MIC, DRAG }
 
 @Composable
 fun PhoneIcon(icon: PIcon, size: Dp = 22.dp, color: Color = LtvColors.textPrimary, fill: Color? = null, modifier: Modifier = Modifier) {
@@ -57,6 +57,12 @@ fun PhoneIcon(icon: PIcon, size: Dp = 22.dp, color: Color = LtvColors.textPrimar
                 drawPath(h, color, style = Stroke(1.8f * u, join = StrokeJoin.Round))
             }
             PIcon.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
+            PIcon.MIC -> {
+                drawRoundRect(color, Offset(9 * u, 3 * u), androidx.compose.ui.geometry.Size(6 * u, 11 * u), androidx.compose.ui.geometry.CornerRadius(3 * u))
+                drawArc(color, 0f, 180f, false, Offset(5.5f * u, 5f * u), androidx.compose.ui.geometry.Size(13 * u, 12 * u), style = st)
+                line(12f, 17f, 12f, 21f)
+            }
+            PIcon.DRAG -> { line(5f, 8f, 19f, 8f); line(5f, 12f, 19f, 12f); line(5f, 16f, 19f, 16f) }
         }
     }
 }

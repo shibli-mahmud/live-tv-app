@@ -1,0 +1,164 @@
+package app.livetv.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.livetv.data.Lineup
+import app.livetv.data.Prefs
+import app.livetv.data.QualityMode
+import app.livetv.data.parseIsoMillis
+import app.livetv.data.relativeTime
+import app.livetv.ui.common.LText
+import app.livetv.ui.common.ts
+import app.livetv.ui.phone.IconBtn
+import app.livetv.ui.phone.PIcon
+import app.livetv.ui.theme.LtvColors
+import app.livetv.ui.theme.rowFocus
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** What Settings can change (implemented by AppViewModel). */
+interface SettingsActions {
+    fun refreshNow(): Any
+    fun setAutoplay(v: Boolean): Any
+    fun setHidden(c: Set<String>): Any
+    fun setDefaultCategory(c: String?): Any
+    fun setQuality(q: QualityMode)
+    fun setLivePreview(v: Boolean): Any
+    fun clearCache(): Any
+}
+
+private class Item(val title: String, val sub: String? = null, val value: String? = null, val toggle: Boolean? = null, val check: Boolean? = null, val onClick: () -> Unit)
+
+private enum class Sub(val title: String) { HIDE("Hide categories"), DEFAULT("Default category"), QUALITY("Video quality") }
+
+val QualityMode.label get() = when (this) { QualityMode.AUTO -> "Auto (recommended)"; QualityMode.DATA_SAVER -> "Data saver"; QualityMode.BEST -> "Best quality" }
+
+// SPEC-ONLY
+/**
+ * Settings (HANDOVER §4.4-5). TV: §3.4 rows in one 540 dp (1080 px) column, D-pad focus.
+ * Phone: a plain list. Sub-pages (hide/default category, quality) replace the list; Back returns.
+ */
+@Composable
+fun SettingsScreen(tv: Boolean, lineup: Lineup, allCategories: List<String>, prefs: Prefs, updating: Boolean, actions: SettingsActions, onBack: () -> Unit) {
+    var sub by rememberSaveable { mutableStateOf<Sub?>(null) }
+    BackHandler { if (sub != null) sub = null else onBack() }
+    val ctx = LocalContext.current
+    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+    val nf = NumberFormat.getIntegerInstance(Locale.US)
+    val listAt = parseIsoMillis(lineup.list.updated)
+
+    val items: List<Item> = when (sub) {
+        null -> listOf(
+            Item("Refresh channel list now", if (updating) "Updating…" else "Last updated ${relativeTime(listAt)} · ${nf.format(lineup.list.channels.size)} channels") { actions.refreshNow() },
+            Item("Autoplay last channel on start", "Open on the channel you were watching", toggle = prefs.autoplayLast) { actions.setAutoplay(!prefs.autoplayLast) },
+            Item("Hide categories", value = if (prefs.hiddenCategories.isEmpty()) "None" else "${prefs.hiddenCategories.size} hidden") { sub = Sub.HIDE },
+            Item("Default category", value = prefs.defaultCategory ?: "Last watched") { sub = Sub.DEFAULT },
+            Item("Video quality", value = prefs.quality.label) { sub = Sub.QUALITY },
+            Item("Live preview on Home", "Muted preview of the last channel (off with Data saver)", toggle = prefs.livePreview) { actions.setLivePreview(!prefs.livePreview) },
+            Item("Clear cache", "Logos and the saved channel list") { actions.clearCache() },
+            Item(
+                "About", "Live TV $version · list from " +
+                    (if (listAt > 0) SimpleDateFormat("d MMM yyyy, HH:mm", Locale.US).format(Date(listAt)) else "unknown"),
+            ) {},
+        )
+        Sub.HIDE -> allCategories.map { c ->
+            val hidden = c in prefs.hiddenCategories
+            Item(c, if (hidden) "Hidden" else null, check = !hidden) {
+                val next = if (hidden) prefs.hiddenCategories - c else prefs.hiddenCategories + c
+                // Never hide everything.
+                if (next.size < allCategories.size) actions.setHidden(next)
+            }
+        }
+        Sub.DEFAULT -> listOf(Item("Last watched", "Start in the category of the last channel", check = prefs.defaultCategory == null) { actions.setDefaultCategory(null); sub = null }) +
+            lineup.categories.map { c -> Item(c, "${lineup.count(c)} channels", check = prefs.defaultCategory == c) { actions.setDefaultCategory(c); sub = null } }
+        Sub.QUALITY -> QualityMode.entries.map { q ->
+            Item(
+                q.label,
+                when (q) { QualityMode.AUTO -> "Best picture your connection can keep smooth"; QualityMode.DATA_SAVER -> "Up to 480p, about 1 Mbps"; QualityMode.BEST -> "Always the highest resolution" },
+                check = prefs.quality == q,
+            ) { actions.setQuality(q); sub = null }
+        }
+    }
+    val title = sub?.title ?: "Settings"
+
+    if (tv) {
+        val first = remember(sub) { FocusRequester() }
+        Box(Modifier.fillMaxSize().background(LtvColors.bgBase), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.width(540.dp).padding(top = 36.dp)) {
+                Text(title, Modifier.padding(start = 12.dp, bottom = 14.dp), color = LtvColors.textPrimary, style = ts(28.sp, 800, -0.01f))
+                LazyColumn(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itemsIndexed(items, key = { _, it -> it.title }) { i, it ->
+                        FocusItem(it.onClick, Modifier.fillMaxWidth(), if (i == 0) first else null) { f -> Row(Modifier.rowFocus(f, 8.dp, 1.02f, LtvColors.surface1)) { ItemBody(it, true, f) } }
+                    }
+                }
+            }
+        }
+        InitialFocus(first, sub)
+    } else {
+        Column(Modifier.fillMaxSize().background(LtvColors.bgBase).statusBarsPadding()) {
+            PhoneTopBar(title, onBack = { if (sub != null) sub = null else onBack() })
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                itemsIndexed(items, key = { _, it -> it.title }) { _, it ->
+                    Row(Modifier.fillMaxWidth().clickable(onClick = it.onClick)) { ItemBody(it, false, false) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemBody(it: Item, tv: Boolean, focused: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = if (tv) 52.dp else 64.dp).padding(horizontal = if (tv) 16.dp else 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LText(it.title, ts(if (tv) 15.sp else 16.sp, 600), LtvColors.textPrimary)
+            it.sub?.let { s -> LText(s, ts(if (tv) 12.sp else 13.sp, 500), if (focused) LtvColors.textSecondary else LtvColors.textTertiary, maxLines = 2) }
+        }
+        it.value?.let { v -> Text("$v  ›", color = if (focused) LtvColors.accent else LtvColors.textSecondary, style = ts(if (tv) 13.sp else 14.sp, 600)) }
+        it.toggle?.let { on -> Toggle(on) }
+        it.check?.let { c -> Text(if (c) "✓" else "", Modifier.width(20.dp), color = LtvColors.accent, style = ts(16.sp, 800)) }
+    }
+}
+
+/** Phone top app bar: back, title, optional trailing content. */
+@Composable
+fun PhoneTopBar(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBtn(PIcon.BACK, "Back", onClick = onBack)
+        Text(title, Modifier.weight(1f).padding(start = 8.dp), color = LtvColors.textPrimary, style = ts(20.sp, 800), maxLines = 1)
+        trailing()
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 0.dp).heightIn(max = 1.dp).background(Color.Transparent))
+}

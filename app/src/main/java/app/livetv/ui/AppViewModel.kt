@@ -7,6 +7,8 @@ import app.livetv.AppGraph
 import app.livetv.data.Lineup
 import app.livetv.data.Prefs
 import app.livetv.data.QualityMode
+import app.livetv.data.parseIsoMillis
+import app.livetv.data.relativeTimeLong
 import app.livetv.player.Quality
 import app.livetv.ui.tv.player.TvPlayerMachine
 import app.livetv.ui.tv.home.HeroAction
@@ -20,14 +22,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class Screen { SPLASH, HOME, PLAYER }
+enum class Screen { SPLASH, NO_LIST, ONBOARDING, HOME, PLAYER, CATEGORY, SEARCH, FAVORITES, SETTINGS }
 
 /** App session: the lineup, navigation and the one player state machine. Survives config changes. */
-class AppViewModel(app: Application) : AndroidViewModel(app) {
+class AppViewModel(app: Application) : AndroidViewModel(app), app.livetv.ui.screens.SettingsActions {
     val graph = AppGraph.get(app)
     private val repo = graph.repository
     private val prefsStore = graph.prefs
@@ -40,6 +43,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         repo.state.map { it.list }.distinctUntilChanged(),
         prefsStore.prefs.map { it.hiddenCategories }.distinctUntilChanged(),
     ) { list, hidden -> list?.let { Lineup(it, hidden) } }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _screen = MutableStateFlow(Screen.SPLASH)
@@ -68,11 +72,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         graph.isTv && p.livePreview && p.quality != QualityMode.DATA_SAVER && hero != null && !hero.channel.isRadio
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    init {
+    /** Argument of the Category screen (null = the default/last category). */
+    val categoryArg = MutableStateFlow<String?>(null)
+
+    private val _toast = MutableStateFlow<String?>(null)
+    /** Phone Home toast ("Showing channels from 3 hours ago", refresh results). */
+    val toast: StateFlow<String?> = _toast.asStateFlow()
+    private var toastJob: kotlinx.coroutines.Job? = null
+
+    fun toast(msg: String) {
+        if (graph.isTv) home.toast(msg)
+        _toast.value = msg
+        toastJob?.cancel()
+        toastJob = viewModelScope.launch { kotlinx.coroutines.delay(3_000); _toast.value = null }
+    }
+
+    private fun staleToast() {
+        val s = repo.state.value
+        val at = s.fetchedAt.takeIf { it > 0 } ?: s.list?.updated?.let { parseIsoMillis(it) } ?: 0L
+        toast("Showing channels from ${relativeTimeLong(at)}")
+    }
+
+    private var pendingLast: Lineup.Entry? = null
+    private var started = false
+
+    init { viewModelScope.launch { start() } }
+
+    /** No list at all (no cache, asset failed, offline): the "Try again" card calls this. */
+    fun retry() {
+        if (_screen.value != Screen.NO_LIST) return
+        _screen.value = Screen.SPLASH
+        viewModelScope.launch { start() }
+    }
+
+    private suspend fun start() {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        repo.load()
+        android.util.Log.i("LiveTv", "load ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+        if (repo.state.value.list == null) {
+            // First launch without cache or asset: wait for the network (splash shows "Getting channels…").
+            if (!runCatching { repo.refresh() }.getOrDefault(false) || repo.state.value.list == null) {
+                _screen.value = Screen.NO_LIST; return
+            }
+        } else viewModelScope.launch { if (!runCatching { repo.refresh() }.getOrDefault(false)) staleToast() }
+        if (started) return
+        started = true
         viewModelScope.launch {
-            repo.load()
-            launch { runCatching { repo.refresh() } }
             val l = lineup.filterNotNull().first()
+            android.util.Log.i("LiveTv", "lineup ready ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             val p = prefsStore.prefs.first()
             val m = TvPlayerMachine(
                 scope = viewModelScope,
@@ -102,9 +149,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             // Cold start: Home, or straight into the last channel when "Resume last channel" is on (TV default).
-            val last = p.lastChannel?.let { l[it] }
-            if (p.autoplayLast && last != null) play(last) else _screen.value = Screen.HOME
+            val last = p.lastChannel?.let { l[it] }?.takeIf { p.autoplayLast }
+            if (graph.isTv && !p.onboardingSeen) { pendingLast = last; _screen.value = Screen.ONBOARDING }
+            else if (last != null) play(last) else _screen.value = Screen.HOME
+            android.util.Log.i("LiveTv", "screen set ${android.os.SystemClock.elapsedRealtime() - t0} ms")
         }
+    }
+
+    /** Onboarding "Got it". */
+    fun onboardingDone() {
+        viewModelScope.launch { prefsStore.setOnboardingSeen() }
+        val last = pendingLast
+        pendingLast = null
+        if (last != null) play(last) else _screen.value = Screen.HOME
+    }
+
+    /** Open a secondary screen from Home. */
+    fun open(s: Screen, category: String? = null) {
+        if (s == Screen.CATEGORY) categoryArg.value = category
+        _screen.value = s
+    }
+
+    /** Back from a secondary screen. */
+    fun back() { _screen.value = Screen.HOME }
+
+    // ---- Settings (HANDOVER §4.4-5) ----
+    override fun refreshNow() = viewModelScope.launch {
+        toast("Refreshing channel list…")
+        if (runCatching { repo.refresh() }.getOrDefault(false)) toast("Channel list updated · ${repo.state.value.list?.channels?.size ?: 0} channels")
+        else staleToast()
+    }
+    override fun setAutoplay(v: Boolean) = viewModelScope.launch { prefsStore.setAutoplay(v) }
+    override fun setHidden(c: Set<String>) = viewModelScope.launch { prefsStore.setHidden(c) }
+    override fun setDefaultCategory(c: String?) = viewModelScope.launch { prefsStore.setDefaultCategory(c) }
+    override fun setLivePreview(v: Boolean) = viewModelScope.launch { prefsStore.setLivePreview(v) }
+    fun setFavorites(ids: List<String>) = viewModelScope.launch { prefsStore.setFavorites(ids) }
+    fun toggleFavorite(id: String) = viewModelScope.launch { prefsStore.toggleFavorite(id) }
+    override fun setQuality(q: QualityMode) {
+        viewModelScope.launch { prefsStore.setQuality(q) }
+        _machine.value?.setQualityMode(q.toQuality())
+    }
+    override fun clearCache() = viewModelScope.launch {
+        repo.clearCache()
+        runCatching {
+            val loader = coil3.SingletonImageLoader.get(getApplication())
+            loader.memoryCache?.clear()
+            loader.diskCache?.clear()
+        }
+        toast("Cache cleared")
     }
 
     fun play(e: Lineup.Entry) {
@@ -117,9 +209,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val hero = home.ui.value.hero ?: return
         when (a) {
             HeroAction.CONTINUE -> play(hero)
-            // Until the All-channels screen exists: watch the hero channel with the switcher open (prototype behaviour).
-            HeroAction.ALL -> { play(hero); _machine.value?.openSwitcher() }
-            else -> Unit
+            HeroAction.ALL -> open(Screen.CATEGORY, hero.channel.category)
+            HeroAction.SEARCH -> open(Screen.SEARCH)
+            HeroAction.FAVORITES -> open(Screen.FAVORITES)
+            HeroAction.SETTINGS -> open(Screen.SETTINGS)
         }
     }
 
