@@ -1,5 +1,20 @@
 package app.livetv.ui.screens
 
+import kotlinx.coroutines.launch
+import app.livetv.R
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,7 +73,7 @@ interface SettingsActions {
     fun resetOrder(): Any
 }
 
-private class Item(val title: String, val sub: String? = null, val value: String? = null, val toggle: Boolean? = null, val check: Boolean? = null, val onClick: () -> Unit)
+private class Item(val title: String, val sub: String? = null, val value: String? = null, val toggle: Boolean? = null, val check: Boolean? = null, val about: Boolean = false, val onClick: () -> Unit)
 
 private enum class Sub(val title: String) { HIDE("Hide categories"), DEFAULT("Default category"), QUALITY("Video quality") }
 
@@ -92,10 +107,7 @@ fun SettingsScreen(tv: Boolean, lineup: Lineup, allCategories: List<String>, pre
                 value = if (prefs.customOrder.isEmpty()) "Default" else "Custom",
             ) { if (prefs.customOrder.isNotEmpty()) actions.resetOrder() },
             Item("Clear cache", "Logos and the saved channel list") { actions.clearCache() },
-            Item(
-                "About", "Live TV $version · list from " +
-                    (if (listAt > 0) SimpleDateFormat("d MMM yyyy, HH:mm", Locale.US).format(Date(listAt)) else "unknown"),
-            ) {},
+            Item("About", about = true) {},
         )
         Sub.HIDE -> allCategories.map { c ->
             val hidden = c in prefs.hiddenCategories
@@ -124,7 +136,15 @@ fun SettingsScreen(tv: Boolean, lineup: Lineup, allCategories: List<String>, pre
                 Text(title, Modifier.padding(start = 12.dp, bottom = 14.dp), color = LtvColors.textPrimary, style = ts(28.sp, 800, -0.01f))
                 LazyColumn(contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(items, key = { _, it -> it.title }) { i, it ->
-                        FocusItem(it.onClick, Modifier.fillMaxWidth(), if (i == 0) first else null) { f -> Row(Modifier.rowFocus(f, 8.dp, 1.02f, LtvColors.surface1)) { ItemBody(it, true, f) } }
+                        if (it.about) {
+                            // The row takes focus; the card below it doesn't, so bring the whole block into view.
+                            val bring = remember { BringIntoViewRequester() }
+                            val scope = rememberCoroutineScope()
+                            Column(Modifier.bringIntoViewRequester(bring), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FocusItem(it.onClick, Modifier.fillMaxWidth(), onFocus = { scope.launch { bring.bringIntoView() } }) { f -> Row(Modifier.rowFocus(f, 8.dp, 1.02f, LtvColors.surface1)) { ItemBody(it, true, f) } }
+                                AboutCard(true, version, listAt, lineup.list.channels.size)
+                            }
+                        } else FocusItem(it.onClick, Modifier.fillMaxWidth(), if (i == 0) first else null) { f -> Row(Modifier.rowFocus(f, 8.dp, 1.02f, LtvColors.surface1)) { ItemBody(it, true, f) } }
                     }
                 }
             }
@@ -136,6 +156,7 @@ fun SettingsScreen(tv: Boolean, lineup: Lineup, allCategories: List<String>, pre
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 itemsIndexed(items, key = { _, it -> it.title }) { _, it ->
                     Row(Modifier.fillMaxWidth().clickable(onClick = it.onClick)) { ItemBody(it, false, false) }
+                    if (it.about) AboutCard(false, version, listAt, lineup.list.channels.size, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 }
             }
         }
@@ -167,4 +188,44 @@ fun PhoneTopBar(title: String, onBack: () -> Unit, trailing: @Composable () -> U
         trailing()
     }
     Box(Modifier.fillMaxWidth().padding(top = 0.dp).heightIn(max = 1.dp).background(Color.Transparent))
+}
+
+/** Settings › About (BRANDING.md B3): app icon, name, version and list info, then the Studio Shibli credit. Not focusable. */
+@Composable
+internal fun AboutCard(tv: Boolean, version: String, listAt: Long, count: Int, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(if (tv) 12.dp else 16.dp)
+    val date = if (listAt > 0) SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(listAt)) else "unknown"
+    Column(
+        modifier.fillMaxWidth()
+            .then(
+                if (tv) Modifier.background(LtvColors.surface1, shape)
+                    .background(Brush.verticalGradient(0f to Color.White.copy(alpha = .06f), .35f to Color.Transparent), shape)
+                    .border(1.dp, Color.White.copy(alpha = .09f), shape)
+                else Modifier.background(LtvColors.surface1, shape),
+            )
+            .padding(if (tv) 22.dp else 18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppIconArt(if (tv) 56.dp else 48.dp, if (tv) 14.dp else 12.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(R.string.app_name), color = LtvColors.textPrimary, style = ts(if (tv) 20.sp else 17.sp, 800))
+                Text(
+                    "Version $version · channel list $date · ${NumberFormat.getIntegerInstance(Locale.US).format(count)} channels",
+                    color = LtvColors.textTertiary, style = ts(12.sp, 500),
+                )
+            }
+        }
+        Box(Modifier.padding(vertical = if (tv) 18.dp else 16.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .07f)))
+        Text("DESIGNED AND BUILT BY", color = LtvColors.textTertiary, style = ts(11.sp, 700).copy(letterSpacing = 0.14.em))
+        Spacer(Modifier.height(8.dp))
+        Image(
+            painterResource(R.drawable.brand_studio_shibli_wordmark), "Studio Shibli",
+            Modifier.width(if (tv) 300.dp else 240.dp), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+        )
+        if (tv) Text(
+            "A personal app for family use. Channel streams come from public playlists and are not hosted by the app.",
+            Modifier.padding(top = 14.dp), color = LtvColors.textSecondary, style = ts(12.sp, 500),
+        )
+    }
 }

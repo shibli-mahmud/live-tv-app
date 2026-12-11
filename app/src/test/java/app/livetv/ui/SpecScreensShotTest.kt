@@ -1,5 +1,11 @@
 package app.livetv.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
+
 import androidx.compose.ui.test.junit4.createComposeRule
 import app.livetv.data.Lineup
 import app.livetv.data.Prefs
@@ -62,6 +68,7 @@ class TvSpecShotTest {
     @Test fun settings() = compose.shot("p4-2-tv-settings", isTv = true) { SettingsScreen(true, shotLineup, shotLineup.list.categories, shotPrefs, false, NoopSettings) {} }
     @Test fun onboarding() = compose.shot("p4-2-tv-onboarding", isTv = true) { TvOnboarding {} }
     @Test fun splash() = compose.shot("p4-2-tv-splash", isTv = true) { SplashScreen(true) }
+    @Test fun about() = compose.shot("b3-tv-about", isTv = true) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(app.livetv.ui.theme.LtvColors.bgBase).padding(48.dp)) { app.livetv.ui.screens.AboutCard(true, "0.2.0", System.currentTimeMillis(), 1979, androidx.compose.ui.Modifier.width(540.dp)) } }
     @Test fun noList() = compose.shot("p4-2-tv-nolist", isTv = true) { NoListScreen(true) {} }
 }
 
@@ -74,6 +81,7 @@ class PhoneSpecShotTest {
 
     @Test fun category() = compose.shot("p4-2-phone-category", isTv = false) { PhoneCategory(shotLineup, shotPrefs, "Sports", {}, {}) }
     @Test fun splash() = compose.shot("b2-phone-splash", isTv = false) { SplashScreen(false) }
+    @Test fun about() = compose.shot("b3-phone-about", isTv = false) { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(app.livetv.ui.theme.LtvColors.bgBase).padding(16.dp)) { app.livetv.ui.screens.AboutCard(false, "0.2.0", System.currentTimeMillis(), 1979) } }
     @Test fun search() = compose.shot("p4-2-phone-search", isTv = false) { PhoneSearch(shotLineup, shotPrefs, {}, {}, initialQuery = "sports") }
     @Test fun favorites() = compose.shot("p4-2-phone-favorites", isTv = false) { PhoneFavorites(shotLineup, shotPrefs, {}, {}, {}, {}) }
     @Test fun settings() = compose.shot("p4-2-phone-settings", isTv = false) { SettingsScreen(false, shotLineup, shotLineup.list.categories, shotPrefs, false, NoopSettings) {} }
