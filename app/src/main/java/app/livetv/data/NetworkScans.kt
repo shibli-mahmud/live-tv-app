@@ -96,6 +96,8 @@ class NetworkScans(
             save(result)
             _state.value = _state.value.copy(result = result, running = false, done = 0, total = 0)
             Log.i("LiveTv", "network check $key: ${found.count { it.value }}/${found.size} servers answer, ${System.currentTimeMillis() - t0} ms")
+            // The list may have been refreshed while this ran: check servers that appeared meanwhile.
+            scope.launch { ensureFresh() }
         }
         job
     }
