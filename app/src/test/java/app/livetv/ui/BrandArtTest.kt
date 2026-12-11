@@ -1,51 +1,32 @@
 package app.livetv.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.livetv.ui.common.ts
-import app.livetv.ui.screens.AppMark
-import app.livetv.ui.theme.LtvColors
-import app.livetv.ui.theme.LtvTheme
-import com.github.takahirom.roborazzi.captureRoboImage
-import org.junit.Rule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
- * Renders the TV banner (HANDOVER §4.4-7): 320×180 dp at xhdpi = 640×360 px, the mark plus "Live TV" in Manrope 800.
- * Output build/shots/tv_banner.png is copied to res/drawable-xhdpi/tv_banner.png.
+ * The launcher icon, TV banner and Studio Shibli art are made by the designer (design/brand/BRANDING.md) and must
+ * never be regenerated here. This only checks that they are in place at the expected sizes.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = TV_QUALIFIERS)
 class BrandArtTest {
-    @get:Rule val compose = createComposeRule()
+    private fun size(path: String): Pair<Int, Int> {
+        val f = File("src/main/res/$path")
+        assertTrue("missing $path", f.exists())
+        val b = f.readBytes()   // PNG IHDR: width and height are big-endian ints at bytes 16 and 20
+        fun int(o: Int) = (0..3).fold(0) { acc, i -> (acc shl 8) or (b[o + i].toInt() and 0xff) }
+        return int(16) to int(20)
+    }
 
-    @Test fun tvBanner() {
-        compose.setContent {
-            LtvTheme(true) {
-                Box(Modifier.size(320.dp, 180.dp).background(LtvColors.bgBase).testTag("banner"), contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        AppMark(64.dp)
-                        Text("Live TV", color = LtvColors.textPrimary, style = ts(44.sp, 800, -0.02f))
-                    }
-                }
-            }
-        }
-        compose.onNodeWithTag("banner").captureRoboImage("build/shots/tv_banner.png")
+    @Test fun tvBannerInPlace() {
+        assertEquals(320 to 180, size("drawable-xhdpi/tv_banner.png"))
+        assertEquals(640 to 360, size("drawable-xxxhdpi/tv_banner.png"))
+    }
+
+    @Test fun iconAndBrandArtInPlace() {
+        for (d in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) for (n in listOf("ic_launcher", "ic_launcher_round", "ic_launcher_foreground", "ic_launcher_background", "ic_launcher_monochrome"))
+            assertTrue("missing mipmap-$d/$n.png", File("src/main/res/mipmap-$d/$n.png").exists())
+        size("drawable-nodpi/brand_studio_shibli_mark.png")
+        size("drawable-nodpi/brand_studio_shibli_wordmark.png")
     }
 }
