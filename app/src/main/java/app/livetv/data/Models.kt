@@ -42,6 +42,10 @@ data class Stream(
     val height: Int = 0,
     val maxHeight: Int = 0,
     val variants: List<Variant> = emptyList(),
+    /** The server didn't answer the build network; it may work on another ISP (checked on each network by the app). */
+    val unverified: Boolean = false,
+    /** ISO time a build network last played this link. */
+    val verified: String? = null,
 )
 
 @Serializable

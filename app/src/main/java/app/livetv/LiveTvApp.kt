@@ -13,8 +13,9 @@ import okio.Path.Companion.toOkioPath
 class LiveTvApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
-        AppGraph.get(this)
+        val graph = AppGraph.get(this)
         runCatching { RefreshWorker.schedule(this) }
+        graph.scans.start()
     }
 
     /** Logos: 15% memory cache, 50 MB disk cache, shared OkHttp client (HANDOVER §6). */

@@ -25,6 +25,8 @@ data class Prefs(
     val onboardingSeen: Boolean = false,
     /** Channel ids the viewer arranged, in order (per category, see Lineup). */
     val customOrder: List<String> = emptyList(),
+    /** Show channels whose links don't answer on this network (per-network check). */
+    val showUnavailable: Boolean = false,
 )
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "prefs")
@@ -42,6 +44,7 @@ class UserPrefs(private val context: Context, private val isTv: Boolean) {
         val preview = booleanPreferencesKey("live_preview")
         val onboarding = booleanPreferencesKey("onboarding_seen")
         val order = stringPreferencesKey("custom_order")
+        val showUnavailable = booleanPreferencesKey("show_unavailable")
     }
 
     val prefs: Flow<Prefs> = context.dataStore.data.map { p ->
@@ -57,6 +60,7 @@ class UserPrefs(private val context: Context, private val isTv: Boolean) {
             livePreview = p[K.preview] ?: true,
             onboardingSeen = p[K.onboarding] ?: false,
             customOrder = p[K.order].splitIds(),
+            showUnavailable = p[K.showUnavailable] ?: false,
         )
     }
 
@@ -84,6 +88,7 @@ class UserPrefs(private val context: Context, private val isTv: Boolean) {
     suspend fun setQuality(q: QualityMode) = context.dataStore.edit { it[K.quality] = q.name }
     suspend fun setLivePreview(v: Boolean) = context.dataStore.edit { it[K.preview] = v }
     suspend fun setCustomOrder(ids: List<String>) = context.dataStore.edit { if (ids.isEmpty()) it.remove(K.order) else it[K.order] = ids.joinIds() }
+    suspend fun setShowUnavailable(v: Boolean) = context.dataStore.edit { it[K.showUnavailable] = v }
     suspend fun setOnboardingSeen() = context.dataStore.edit { it[K.onboarding] = true }
 
     private fun String?.splitIds() = this?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()

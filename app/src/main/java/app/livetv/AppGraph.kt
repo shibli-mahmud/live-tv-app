@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import app.livetv.data.ChannelRepository
 import app.livetv.data.FileListStore
+import app.livetv.data.NetworkScans
 import app.livetv.data.OkHttpListFetcher
 import app.livetv.data.UserPrefs
 import app.livetv.player.PlayerController
@@ -28,6 +29,9 @@ class AppGraph private constructor(context: Context) {
         .build()
     val repository = ChannelRepository(FileListStore(app), OkHttpListFetcher(http))
     val prefs = UserPrefs(app, isTv)
+    /** App-lifetime scope for background work that outlives screens (per-network channel check). */
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    val scans = NetworkScans(app, http, repository, scope)
     /** Created on first use (main thread). */
     val player: PlayerController by lazy { PlayerController(app, http) }
 

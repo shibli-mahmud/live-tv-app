@@ -1,5 +1,6 @@
 package app.livetv.ui
 
+import app.livetv.data.forNetwork
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,7 +44,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app), app.livetv.ui.scre
         repo.state.map { it.list }.distinctUntilChanged(),
         prefsStore.prefs.map { it.hiddenCategories }.distinctUntilChanged(),
         prefsStore.prefs.map { it.customOrder }.distinctUntilChanged(),
-    ) { list, hidden, order -> list?.let { Lineup(it, hidden, order) } }
+        graph.scans.state.map { it.result }.distinctUntilChanged(),
+        prefsStore.prefs.map { it.showUnavailable }.distinctUntilChanged(),
+    ) { list, hidden, order, scan, showAll -> list?.let { Lineup(it.forNetwork(scan, showAll), hidden, order) } }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

@@ -73,9 +73,13 @@ class OkHttpListFetcher(private val client: OkHttpClient, private val url: Strin
 /** Periodic background refresh every 6 h on any network (HANDOVER §2.2). */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val repo = AppGraph.get(applicationContext).repository
+        val graph = AppGraph.get(applicationContext)
+        val repo = graph.repository
         repo.load()
-        return if (repo.refresh()) Result.success() else Result.retry()
+        val ok = repo.refresh()
+        // Also keep this network's channel check fresh (once a day; new servers in a refreshed list right away).
+        runCatching { graph.scans.ensureFresh()?.join() }
+        return if (ok) Result.success() else Result.retry()
     }
 
     companion object {
