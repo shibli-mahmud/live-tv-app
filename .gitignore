@@ -11,3 +11,5 @@ captures/
 *.jks
 build-*.log
 dist/
+*signing.properties
+*.p12

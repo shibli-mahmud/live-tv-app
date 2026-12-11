@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -14,8 +16,8 @@ android {
         applicationId = "app.livetv"
         minSdk = 21
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         multiDexEnabled = true
         // Published channel list (GitHub raw). See PROGRESS.md "Questions for owner".
@@ -23,13 +25,31 @@ android {
         buildConfigField("boolean", "DEBUG_BREAK_FIRST_LINK", "false")
     }
 
+    // Release key lives OUTSIDE the repo: ~/.keys/shibli-tv-signing.properties (storeFile, storePassword, keyAlias,
+    // keyPassword), or the file named by -PshibliTvSigning=... / SHIBLI_TV_SIGNING. Without it, release builds fall back
+    // to the debug key (they still install for testing, but can't update copies signed with the release key).
+    val signingFile = file(
+        (findProperty("shibliTvSigning") as String?) ?: System.getenv("SHIBLI_TV_SIGNING")
+            ?: "${System.getProperty("user.home")}/.keys/shibli-tv-signing.properties",
+    )
+    val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use { load(it) } }
+    signingConfigs {
+        if (signing.getProperty("storeFile") != null) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Placeholder signing: debug key so the APK installs for testing. Replace with a real key before sharing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug").also {
+                logger.warn("Shibli TV: release key not found at $signingFile, signing the release with the DEBUG key")
+            }
         }
     }
     compileOptions {
