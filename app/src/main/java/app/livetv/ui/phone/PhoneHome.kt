@@ -64,6 +64,8 @@ fun PhoneHome(
     onSettings: () -> Unit,
     onFavorites: () -> Unit = {},
     onAllChannels: (String) -> Unit = {},
+    /** Shown instead of the channel count while this network is being checked. */
+    status: String? = null,
 ) {
     val last = prefs.lastChannel?.let { lineup[it] }
     val favs = prefs.favorites.mapNotNull { lineup[it] }
@@ -81,7 +83,7 @@ fun PhoneHome(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Home", color = LtvColors.textPrimary, style = ts(26.sp, 800, -0.01f))
                         Text(
-                            "${nf.format(lineup.size)} channels · updated ${relativeTime(parseIsoMillis(lineup.list.updated))}",
+                            status ?: "${nf.format(lineup.size)} channels · updated ${relativeTime(parseIsoMillis(lineup.list.updated))}",
                             color = LtvColors.textTertiary, style = ts(12.sp, 500),
                         )
                     }

@@ -36,7 +36,7 @@ class SpecScreensFocusTest {
         compose.waitForIdle()
         focused().assert(hasText("Refresh channel list now", substring = true))
         key(Key.DirectionDown)
-        focused().assert(hasText("Autoplay last channel on start", substring = true))
+        focused().assert(hasText("Check channels on this network", substring = true))
     }
 
     @Test fun categoryRailThenGrid() {

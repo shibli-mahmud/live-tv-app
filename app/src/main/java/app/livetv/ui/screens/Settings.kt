@@ -1,5 +1,6 @@
 package app.livetv.ui.screens
 
+import app.livetv.data.NetworkScans
 import kotlinx.coroutines.launch
 import app.livetv.R
 import androidx.compose.ui.unit.em
@@ -71,7 +72,13 @@ interface SettingsActions {
     fun setLivePreview(v: Boolean): Any
     fun clearCache(): Any
     fun resetOrder(): Any
+    fun checkNetworkNow(): Any
+    fun setShowUnavailable(v: Boolean): Any
 }
+
+/** "Checking channels on this network… 340 / 1,120" while a check runs, else null. */
+fun scanStatus(s: NetworkScans.State): String? =
+    if (s.running && s.total > 0) "Checking channels on this network… ${s.done} / ${NumberFormat.getIntegerInstance(Locale.US).format(s.total)}" else null
 
 private class Item(val title: String, val sub: String? = null, val value: String? = null, val toggle: Boolean? = null, val check: Boolean? = null, val about: Boolean = false, val onClick: () -> Unit)
 
@@ -85,7 +92,10 @@ val QualityMode.label get() = when (this) { QualityMode.AUTO -> "Auto (recommend
  * Phone: a plain list. Sub-pages (hide/default category, quality) replace the list; Back returns.
  */
 @Composable
-fun SettingsScreen(tv: Boolean, lineup: Lineup, allCategories: List<String>, prefs: Prefs, updating: Boolean, actions: SettingsActions, onBack: () -> Unit) {
+fun SettingsScreen(
+    tv: Boolean, lineup: Lineup, allCategories: List<String>, prefs: Prefs, updating: Boolean, actions: SettingsActions,
+    scan: NetworkScans.State = NetworkScans.State(), onBack: () -> Unit,
+) {
     var sub by rememberSaveable { mutableStateOf<Sub?>(null) }
     BackHandler { if (sub != null) sub = null else onBack() }
     val ctx = LocalContext.current
@@ -96,6 +106,15 @@ fun SettingsScreen(tv: Boolean, lineup: Lineup, allCategories: List<String>, pre
     val items: List<Item> = when (sub) {
         null -> listOf(
             Item("Refresh channel list now", if (updating) "Updating…" else "Last updated ${relativeTime(listAt)} · ${nf.format(lineup.list.channels.size)} channels") { actions.refreshNow() },
+            Item(
+                "Check channels on this network",
+                when {
+                    scan.running -> "Checking… ${scan.done} / ${nf.format(scan.total)} servers"
+                    scan.result != null -> "Last checked ${relativeTime(scan.result.checkedAt)} · ${nf.format(lineup.list.channels.size)} channels work here"
+                    else -> "Finds which channels play on the internet you're using now"
+                },
+            ) { actions.checkNetworkNow() },
+            Item("Show channels that don't work here", "Also list channels with no link that answers on this network", toggle = prefs.showUnavailable) { actions.setShowUnavailable(!prefs.showUnavailable) },
             Item("Autoplay last channel on start", "Open on the channel you were watching", toggle = prefs.autoplayLast) { actions.setAutoplay(!prefs.autoplayLast) },
             Item("Hide categories", value = if (prefs.hiddenCategories.isEmpty()) "None" else "${prefs.hiddenCategories.size} hidden") { sub = Sub.HIDE },
             Item("Default category", value = prefs.defaultCategory ?: "Last watched") { sub = Sub.DEFAULT },

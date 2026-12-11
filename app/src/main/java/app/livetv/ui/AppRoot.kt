@@ -47,6 +47,7 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
         LaunchedEffect(Unit) { vm.exit.collect { onExit() } }
         val machine by vm.machine.collectAsState()
         val lineup by vm.lineup.collectAsState()
+        val scanState by vm.scan.collectAsState()
         val m = machine
         val l = lineup
         when {
@@ -57,7 +58,7 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
                 val prefs by vm.prefs.collectAsState()
                 val repo by vm.repoState.collectAsState()
                 Box(Modifier.fillMaxSize()) {
-                    SettingsScreen(isTv, l, l.list.categories, prefs, repo.updating, vm, vm::back)
+                    SettingsScreen(isTv, l, l.list.categories, prefs, repo.updating, vm, scanState, vm::back)
                     if (!isTv) PhoneToastHost(vm)
                 }
             }
@@ -81,7 +82,7 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
             isTv -> {
                 val previewOn by vm.previewOn.collectAsState()
                 BackHandler { vm.home.onKey(RKey.BACK) }
-                TvHome(vm.home, previewOn) { VideoSurface(vm.graph.player.player, aspect = 2) }
+                TvHome(vm.home, previewOn, scanStatus(scanState)) { VideoSurface(vm.graph.player.player, aspect = 2) }
             }
             screen == Screen.PLAYER -> {
                 val activity = LocalContext.current as? Activity
@@ -99,7 +100,8 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
                 val prefs by vm.prefs.collectAsState()
                 val toast by vm.toast.collectAsState()
                 PhoneHome(
-                    l, prefs, toast, onPlay = vm::play,
+                    l,
+                    prefs, toast, onPlay = vm::play, status = scanStatus(scanState),
                     onSearch = { vm.open(Screen.SEARCH) }, onSettings = { vm.open(Screen.SETTINGS) },
                     onFavorites = { vm.open(Screen.FAVORITES) }, onAllChannels = { vm.open(Screen.CATEGORY, it) },
                 )

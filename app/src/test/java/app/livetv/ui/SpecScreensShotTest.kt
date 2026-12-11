@@ -53,6 +53,8 @@ internal object NoopSettings : SettingsActions {
     override fun setLivePreview(v: Boolean) = Unit
     override fun clearCache() = Unit
     override fun resetOrder() = Unit
+    override fun checkNetworkNow() = Unit
+    override fun setShowUnavailable(v: Boolean) = Unit
 }
 
 /** P4.2 spec-only screens on TV (960×540 dp). */

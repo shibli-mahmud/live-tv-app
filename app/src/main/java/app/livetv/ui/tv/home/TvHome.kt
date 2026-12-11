@@ -47,7 +47,7 @@ import app.livetv.ui.theme.cardFocus
 
 /** TV Home (HANDOVER §4.3): hero with the muted live preview, then rows. Keys come from MainActivity. */
 @Composable
-fun TvHome(home: TvHomeMachine, previewOn: Boolean, video: @Composable () -> Unit) {
+fun TvHome(home: TvHomeMachine, previewOn: Boolean, status: String? = null, video: @Composable () -> Unit) {
     val ui by home.ui.collectAsState()
     Box(Modifier.fillMaxSize().background(LtvColors.bgBase)) {
         Hero(ui, home.heroActions, previewOn, video)
@@ -59,6 +59,13 @@ fun TvHome(home: TvHomeMachine, previewOn: Boolean, video: @Composable () -> Uni
             }
         }
         ui.toast?.let { ToastPill(it, Modifier.align(Alignment.TopCenter).padding(top = 24.dp)) }
+        status?.let {
+            Text(
+                it, Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 32.dp)
+                    .background(LtvColors.surface1.copy(alpha = .85f), androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp),
+                color = LtvColors.textSecondary, style = ts(12.sp, 600, tnum = true),
+            )
+        }
     }
 }
 

@@ -195,6 +195,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app), app.livetv.ui.scre
         prefsStore.setCustomOrder(prefs.value.customOrder.filter { it !in inCat } + ids)
     }
 
+    /** Per-network channel check state (progress on Home, Settings). */
+    val scan = graph.scans.state
+    private var announceScan = false
+
+    override fun checkNetworkNow() = viewModelScope.launch {
+        if (scan.value.running) return@launch
+        announceScan = true
+        toast("Checking channels on this network…")
+        if (graph.scans.ensureFresh(force = true) == null) { announceScan = false; toast("Not connected to the internet") }
+    }
+
+    override fun setShowUnavailable(v: Boolean) = viewModelScope.launch { prefsStore.setShowUnavailable(v) }
+
+    init {
+        // Say how many channels work when a check the viewer asked for, or the first check of a network, finishes.
+        viewModelScope.launch {
+            var wasRunning = false
+            var firstForNetwork = false
+            scan.collect { s ->
+                if (s.running && !wasRunning) firstForNetwork = s.result == null
+                if (wasRunning && !s.running && s.result != null && (announceScan || firstForNetwork)) {
+                    announceScan = false
+                    kotlinx.coroutines.delay(400)          // let the lineup rebuild first
+                    toast("${lineup.value?.size ?: 0} channels work on this network")
+                }
+                wasRunning = s.running
+            }
+        }
+    }
+
     override fun resetOrder() = viewModelScope.launch {
         prefsStore.setCustomOrder(emptyList())
         toast("Channel order reset")
