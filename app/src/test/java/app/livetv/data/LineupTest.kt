@@ -1,6 +1,7 @@
 package app.livetv.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +40,19 @@ class LineupTest {
         assertEquals(news[1], lineup.zap(news[0], +1))
         assertEquals(news.last(), lineup.zap(news[0], -1))
         assertEquals(news[0], lineup.zap(news.last(), +1))
+    }
+
+    @Test fun customOrderComesFirstAndKeepsNumbers() {
+        val plain = Lineup(list)
+        val cat = plain.categories.first()
+        val ids = plain.inCategory(cat).map { it.channel.id }
+        val last = ids.last()
+        val l = Lineup(list, customOrder = listOf(last, ids[0]))
+        val got = l.inCategory(cat).map { it.channel.id }
+        assertEquals(listOf(last, ids[0]) + ids.drop(1).dropLast(1), got)
+        assertEquals(plain[last]!!.number, l[last]!!.number)          // numbers never change
+        assertEquals(last, l.zap(l[ids.last { it != last }]!!, 1).channel.id) // zapping follows the arrangement (wraps to top)
+        assertTrue(l.isArranged(cat)); assertFalse(plain.isArranged(cat))
     }
 
     @Test fun monogram() {

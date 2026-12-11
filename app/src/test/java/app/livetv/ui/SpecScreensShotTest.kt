@@ -46,6 +46,7 @@ internal object NoopSettings : SettingsActions {
     override fun setQuality(q: QualityMode) = Unit
     override fun setLivePreview(v: Boolean) = Unit
     override fun clearCache() = Unit
+    override fun resetOrder() = Unit
 }
 
 /** P4.2 spec-only screens on TV (960×540 dp). */

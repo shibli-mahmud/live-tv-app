@@ -55,6 +55,7 @@ interface SettingsActions {
     fun setQuality(q: QualityMode)
     fun setLivePreview(v: Boolean): Any
     fun clearCache(): Any
+    fun resetOrder(): Any
 }
 
 private class Item(val title: String, val sub: String? = null, val value: String? = null, val toggle: Boolean? = null, val check: Boolean? = null, val onClick: () -> Unit)
@@ -85,6 +86,11 @@ fun SettingsScreen(tv: Boolean, lineup: Lineup, allCategories: List<String>, pre
             Item("Default category", value = prefs.defaultCategory ?: "Last watched") { sub = Sub.DEFAULT },
             Item("Video quality", value = prefs.quality.label) { sub = Sub.QUALITY },
             Item("Live preview on Home", "Muted preview of the last channel (off with Data saver)", toggle = prefs.livePreview) { actions.setLivePreview(!prefs.livePreview) },
+            Item(
+                "Channel order",
+                when { prefs.customOrder.isNotEmpty() -> "Select to reset to channel-number order"; tv -> "Hold OK on a channel in All channels to move it"; else -> "Tap Rearrange in All channels" },
+                value = if (prefs.customOrder.isEmpty()) "Default" else "Custom",
+            ) { if (prefs.customOrder.isNotEmpty()) actions.resetOrder() },
             Item("Clear cache", "Logos and the saved channel list") { actions.clearCache() },
             Item(
                 "About", "Live TV $version · list from " +

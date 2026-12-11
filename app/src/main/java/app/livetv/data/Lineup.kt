@@ -5,8 +5,11 @@ package app.livetv.data
  *
  * Numbering: the fixed cable-style `number` from channels.json when every channel has one
  * (owner decision, see PROGRESS.md); otherwise 1..N in category order, then JSON order (HANDOVER §2.3).
+ *
+ * Order inside a category: the viewer's own arrangement first ([customOrder], channel ids), then the rest by number.
+ * Numbers never change when channels are rearranged; lists, Home rows and Up/Down zapping follow the arrangement.
  */
-class Lineup(val list: ChannelList, hiddenCategories: Set<String> = emptySet()) {
+class Lineup(val list: ChannelList, hiddenCategories: Set<String> = emptySet(), customOrder: List<String> = emptyList()) {
 
     data class Entry(val channel: Channel, val number: Int, val categoryIndex: Int, val indexInCategory: Int)
 
@@ -19,9 +22,11 @@ class Lineup(val list: ChannelList, hiddenCategories: Set<String> = emptySet()) 
     private val byId: Map<String, Entry>
     private val byNumber: Map<Int, Entry>
     private val byCategory: Map<String, List<Entry>>
+    private val arranged: Set<String> = customOrder.toSet()
 
     init {
         val order = list.categories.withIndex().associate { it.value to it.index }
+        val rank = customOrder.withIndex().associate { it.value to it.index }
         val visible = list.channels.filter { it.category !in hiddenCategories && it.streams.isNotEmpty() }
         val cats = visible.map { it.category }.distinct()
             .sortedBy { order[it] ?: Int.MAX_VALUE }
@@ -32,6 +37,7 @@ class Lineup(val list: ChannelList, hiddenCategories: Set<String> = emptySet()) 
         var n = 0
         cats.forEachIndexed { ci, cat ->
             val chans = grouped.getValue(cat).let { l -> if (useFixed) l.sortedBy { it.number } else l }
+                .sortedBy { rank[it.id] ?: Int.MAX_VALUE }   // stable: unarranged channels keep number order
             chans.forEachIndexed { i, ch ->
                 n++
                 out += Entry(ch, if (useFixed) ch.number!! else n, ci, i)
@@ -51,6 +57,9 @@ class Lineup(val list: ChannelList, hiddenCategories: Set<String> = emptySet()) 
     fun byNumber(number: Int): Entry? = byNumber[number]
     fun inCategory(category: String): List<Entry> = byCategory[category].orEmpty()
     fun count(category: String): Int = byCategory[category]?.size ?: 0
+
+    /** True when the viewer has rearranged this category. */
+    fun isArranged(category: String): Boolean = inCategory(category).any { it.channel.id in arranged }
 
     /** "85–100": first and last number in a category. */
     fun numberRange(category: String): IntRange? =

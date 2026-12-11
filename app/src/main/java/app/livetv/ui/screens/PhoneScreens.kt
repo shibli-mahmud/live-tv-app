@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SearchBar
@@ -64,22 +65,96 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // SPEC-ONLY
-/** Phone Category / All channels (HANDOVER §4.4-2): chips row + the Home list row style. */
+/**
+ * Phone Category / All channels (HANDOVER §4.4-2): chips row + the Home list row style.
+ * Owner request: "Rearrange" turns rows into drag rows (≡ handle) with a "Top" button; every change is saved.
+ */
 @Composable
-fun PhoneCategory(lineup: Lineup, prefs: Prefs, start: String?, onPlay: (Lineup.Entry) -> Unit, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+fun PhoneCategory(
+    lineup: Lineup, prefs: Prefs, start: String?, onPlay: (Lineup.Entry) -> Unit, onBack: () -> Unit,
+    onReorder: (category: String, ids: List<String>) -> Unit = { _, _ -> },
+) {
+    var arranging by rememberSaveable { mutableStateOf(false) }
+    BackHandler { if (arranging) arranging = false else onBack() }
     val cats = lineup.categories
     var cat by rememberSaveable { mutableStateOf(start?.takeIf { it in cats } ?: prefs.defaultCategory?.takeIf { it in cats } ?: cats.firstOrNull().orEmpty()) }
     val favs = prefs.favorites.toSet()
+    var order by remember(lineup, cat) { mutableStateOf(lineup.inCategory(cat).map { it.channel.id }) }
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val rowH = 64.dp
+    val rowPx = with(LocalDensity.current) { rowH.toPx() }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(LtvColors.bgBase).statusBarsPadding()) {
-        PhoneTopBar("All channels", onBack)
-        Chips(cats, cat, Modifier.padding(bottom = 8.dp)) { cat = it }
-        Text("${lineup.count(cat)} channels", Modifier.padding(start = 20.dp, bottom = 4.dp), color = LtvColors.textTertiary, style = ts(12.sp, 600))
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        PhoneTopBar(if (arranging) "Rearrange" else "All channels", onBack = { if (arranging) arranging = false else onBack() }) {
+            Text(
+                if (arranging) "Done" else "Rearrange",
+                Modifier.clip(RoundedCornerShape(50)).clickable { arranging = !arranging }.padding(horizontal = 14.dp, vertical = 10.dp),
+                color = LtvColors.accent, style = ts(15.sp, 700),
+            )
+        }
+        if (!arranging) Chips(cats, cat, Modifier.padding(bottom = 8.dp)) { cat = it }
+        val mine = if (lineup.isArranged(cat)) " · your order" else ""
+        Text(
+            if (arranging) "$cat · drag ≡ to move · Top sends a channel to the top" else "${lineup.count(cat)} channels$mine",
+            Modifier.padding(start = 20.dp, bottom = 4.dp), color = LtvColors.textTertiary, style = ts(12.sp, 600),
+        )
+        if (!arranging) LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             items(lineup.inCategory(cat), key = { it.channel.id }, contentType = { 0 }) { e ->
                 ChannelRow(e, playing = false, fav = e.channel.id in favs, height = 64.dp, number = 40.dp, tileW = 64.dp, tileH = 40.dp, nameSize = 16, showMeta = true) { onPlay(e) }
             }
+        } else LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(order, key = { it }) { id ->
+                val e = lineup[id] ?: return@items
+                val dragging = dragId == id
+                ArrangeRow(
+                    e, rowH,
+                    Modifier.zIndex(if (dragging) 1f else 0f).graphicsLayer {
+                        translationY = if (dragging) dragY else 0f
+                        shadowElevation = if (dragging) 12f else 0f
+                    },
+                    handle = Modifier.pointerInput(id) {
+                        detectDragGestures(
+                            onDragStart = { dragId = id; dragY = 0f },
+                            onDragEnd = { dragId = null; dragY = 0f; onReorder(cat, order) },
+                            onDragCancel = { dragId = null; dragY = 0f },
+                        ) { change, d ->
+                            change.consume()
+                            dragY += d.y
+                            val i = order.indexOf(id)
+                            if (dragY > rowPx / 2 && i < order.lastIndex) {
+                                order = order.toMutableList().apply { removeAt(i); add(i + 1, id) }; dragY -= rowPx
+                            } else if (dragY < -rowPx / 2 && i > 0) {
+                                order = order.toMutableList().apply { removeAt(i); add(i - 1, id) }; dragY += rowPx
+                            }
+                        }
+                    },
+                    onTop = {
+                        order = listOf(id) + (order - id)
+                        onReorder(cat, order)
+                        scope.launch { list.animateScrollToItem(0) }
+                    },
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ArrangeRow(e: Lineup.Entry, h: androidx.compose.ui.unit.Dp, modifier: Modifier, handle: Modifier, onTop: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().height(h).padding(horizontal = 8.dp).background(LtvColors.bgBase).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("${e.number}", Modifier.width(40.dp), color = LtvColors.textTertiary, style = ts(14.sp, 700, tnum = true))
+        ChannelTile(e.channel, 64.dp, 40.dp, 8.dp, monogramSize = 15.sp)
+        LText(e.channel.name, ts(16.sp, 600), LtvColors.textPrimary, Modifier.weight(1f))
+        Text(
+            "Top", Modifier.clip(RoundedCornerShape(50)).background(LtvColors.surface2).clickable(onClick = onTop).padding(horizontal = 12.dp, vertical = 7.dp),
+            color = LtvColors.textPrimary, style = ts(13.sp, 700),
+        )
+        Box(handle.size(48.dp), contentAlignment = Alignment.Center) { PhoneIcon(PIcon.DRAG, 22.dp, LtvColors.textTertiary) }
     }
 }
 

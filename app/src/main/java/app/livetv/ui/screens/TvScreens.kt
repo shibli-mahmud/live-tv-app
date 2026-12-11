@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -75,13 +76,41 @@ import kotlinx.coroutines.delay
 private val GridPad = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 32.dp)
 
 // SPEC-ONLY
-/** TV Category / All channels (HANDOVER §4.4-2): 150 dp rail + 5-column grid of 120×75 cards, 14 dp gaps. */
+/**
+ * TV Category / All channels (HANDOVER §4.4-2): 150 dp rail + 5-column grid of 120×75 cards, 14 dp gaps.
+ * Owner request: rearrange channels. Hold OK lifts a card, the D-pad moves it (hold to move fast), CH▲/CH▼ send it
+ * to the top/bottom, OK drops it (saved through [onReorder]), Back cancels. Channel numbers never change.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun TvCategory(lineup: Lineup, prefs: Prefs, start: String?, onPlay: (Lineup.Entry) -> Unit, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+fun TvCategory(
+    lineup: Lineup, prefs: Prefs, start: String?, onPlay: (Lineup.Entry) -> Unit, onBack: () -> Unit,
+    onReorder: (category: String, ids: List<String>) -> Unit = { _, _ -> },
+) {
+    var moving by remember { mutableStateOf<String?>(null) }
+    var order by remember { mutableStateOf(emptyList<String>()) }
+    var swallowUp by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }          // dropped: keep showing [order] until the saved lineup arrives
+    BackHandler { if (moving != null) moving = null else onBack() }
     val cats = lineup.categories
     var cat by rememberSaveable { mutableStateOf(start?.takeIf { it in cats } ?: prefs.defaultCategory?.takeIf { it in cats } ?: cats.firstOrNull().orEmpty()) }
+    LaunchedEffect(lineup, cat) { holding = false }
+    val cols = 5
+    val grid = rememberLazyGridState()
+    val shown = if (moving != null || holding) order.mapNotNull { lineup[it] } else lineup.inCategory(cat)
+    fun shift(d: Int): Boolean {
+        val id = moving ?: return false
+        val i = order.indexOf(id)
+        val j = (i + d).coerceIn(0, order.lastIndex)
+        if (j != i) order = order.toMutableList().apply { removeAt(i); add(j, id) }
+        return true
+    }
+    // Keep the lifted card on screen while it travels.
+    LaunchedEffect(moving, order) {
+        val i = moving?.let { order.indexOf(it) } ?: return@LaunchedEffect
+        val vis = grid.layoutInfo.visibleItemsInfo
+        if (vis.isEmpty() || i < vis.first().index + cols || i > vis.last().index - cols) grid.scrollToItem((i - cols).coerceAtLeast(0))
+    }
     val frs = remember(cats) { cats.associateWith { FocusRequester() } }
     val favs = prefs.favorites.toSet()
     Row(Modifier.fillMaxSize().background(LtvColors.bgBase)) {
@@ -107,15 +136,61 @@ fun TvCategory(lineup: Lineup, prefs: Prefs, start: String?, onPlay: (Lineup.Ent
             }
         }
         Column(Modifier.weight(1f).padding(top = 28.dp)) {
-            Row(Modifier.padding(start = 24.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(start = 24.dp, end = 24.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LText(cat, ts(22.sp, 800), LtvColors.textPrimary)
-                lineup.numberRange(cat)?.let { r -> Text("${lineup.count(cat)} channels · ${r.first}–${r.last}", Modifier.padding(bottom = 3.dp), color = LtvColors.textTertiary, style = ts(12.sp, 500, tnum = true)) }
+                lineup.numberRange(cat)?.let { r ->
+                    val mine = if (lineup.isArranged(cat)) " · your order" else ""
+                    Text("${lineup.count(cat)} channels · ${r.first}–${r.last}$mine", Modifier.padding(bottom = 3.dp), color = LtvColors.textTertiary, style = ts(12.sp, 500, tnum = true))
+                }
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (moving != null) { Hint("◀ ▲ ▼ ▶", "Move"); Hint("CH ▲▼", "Top / bottom"); Hint("OK", "Drop"); Hint("BACK", "Cancel") }
+                    else Hint("HOLD OK", "Move channel")
+                }
             }
             LazyVerticalGrid(
-                GridCells.Fixed(5), Modifier.focusRestorer(), contentPadding = GridPad,
+                GridCells.Fixed(cols),
+                Modifier.focusRestorer().onPreviewKeyEvent { ev ->
+                    if (moving == null || ev.type != KeyEventType.KeyDown) false
+                    else when (ev.key) {
+                        Key.DirectionLeft -> shift(-1)
+                        Key.DirectionRight -> shift(1)
+                        Key.DirectionUp -> shift(-cols)
+                        Key.DirectionDown -> shift(cols)
+                        Key.ChannelUp, Key.PageUp -> shift(-order.size)
+                        Key.ChannelDown, Key.PageDown -> shift(order.size)
+                        else -> false
+                    }
+                },
+                state = grid, contentPadding = GridPad,
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(lineup.inCategory(cat), key = { it.channel.id }, contentType = { 0 }) { e -> TvChannelCard(e, e.channel.id in favs, { onPlay(e) }) }
+                items(shown, key = { it.channel.id }, contentType = { 0 }) { e ->
+                    val id = e.channel.id
+                    val lifted = moving == id
+                    TvChannelCard(
+                        e, id in favs,
+                        onClick = {
+                            when {
+                                swallowUp -> swallowUp = false
+                                lifted -> { moving = null; if (order != lineup.inCategory(cat).map { it.channel.id }) { holding = true; onReorder(cat, order) } }
+                                moving == null -> onPlay(e)
+                            }
+                        },
+                        modifier = Modifier.onPreviewKeyEvent { ev ->
+                            val center = ev.key == Key.DirectionCenter || ev.key == Key.Enter || ev.key == Key.NumPadEnter
+                            val hold = center && ev.nativeKeyEvent.isLongPress
+                            if ((hold || ev.key == Key.Menu) && moving == null && ev.type == KeyEventType.KeyDown) {
+                                swallowUp = hold
+                                order = lineup.inCategory(cat).map { it.channel.id }
+                                moving = id
+                                true
+                            } else false
+                        },
+                        lifted = lifted,
+                        caption = if (lifted) "◀ ▲ ▼ ▶" else null,
+                    )
+                }
             }
         }
     }

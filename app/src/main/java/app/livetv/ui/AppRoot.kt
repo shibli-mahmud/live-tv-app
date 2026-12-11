@@ -65,8 +65,8 @@ fun AppRoot(vm: AppViewModel, onExit: () -> Unit) {
                 val prefs by vm.prefs.collectAsState()
                 val start by vm.categoryArg.collectAsState()
                 when {
-                    screen == Screen.CATEGORY && isTv -> TvCategory(l, prefs, start, vm::play, vm::back)
-                    screen == Screen.CATEGORY -> PhoneCategory(l, prefs, start, vm::play, vm::back)
+                    screen == Screen.CATEGORY && isTv -> TvCategory(l, prefs, start, vm::play, vm::back, vm::setCategoryOrder)
+                    screen == Screen.CATEGORY -> PhoneCategory(l, prefs, start, vm::play, vm::back, vm::setCategoryOrder)
                     screen == Screen.SEARCH && isTv -> TvSearch(l, prefs, vm::play, vm::back)
                     screen == Screen.SEARCH -> PhoneSearch(l, prefs, vm::play, vm::back)
                     isTv -> TvFavorites(l, prefs, { vm.setFavorites(it) }, { vm.toggleFavorite(it) }, vm::back)

@@ -42,7 +42,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app), app.livetv.ui.scre
     val lineup: StateFlow<Lineup?> = combine(
         repo.state.map { it.list }.distinctUntilChanged(),
         prefsStore.prefs.map { it.hiddenCategories }.distinctUntilChanged(),
-    ) { list, hidden -> list?.let { Lineup(it, hidden) } }
+        prefsStore.prefs.map { it.customOrder }.distinctUntilChanged(),
+    ) { list, hidden, order -> list?.let { Lineup(it, hidden, order) } }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -184,6 +185,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), app.livetv.ui.scre
     override fun setDefaultCategory(c: String?) = viewModelScope.launch { prefsStore.setDefaultCategory(c) }
     override fun setLivePreview(v: Boolean) = viewModelScope.launch { prefsStore.setLivePreview(v) }
     fun setFavorites(ids: List<String>) = viewModelScope.launch { prefsStore.setFavorites(ids) }
+
+    /** Saves the viewer's arrangement of one category ([ids] = the whole category, in the new order). */
+    fun setCategoryOrder(category: String, ids: List<String>) = viewModelScope.launch {
+        val inCat = lineup.value?.list?.channels?.filter { it.category == category }?.map { it.id }?.toSet() ?: return@launch
+        prefsStore.setCustomOrder(prefs.value.customOrder.filter { it !in inCat } + ids)
+    }
+
+    override fun resetOrder() = viewModelScope.launch {
+        prefsStore.setCustomOrder(emptyList())
+        toast("Channel order reset")
+    }
     fun toggleFavorite(id: String) = viewModelScope.launch { prefsStore.toggleFavorite(id) }
     override fun setQuality(q: QualityMode) {
         viewModelScope.launch { prefsStore.setQuality(q) }

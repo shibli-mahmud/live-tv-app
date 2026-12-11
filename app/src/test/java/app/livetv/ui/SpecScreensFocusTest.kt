@@ -47,6 +47,19 @@ class SpecScreensFocusTest {
         focused().assert(hasText("Somoy TV", substring = true))
     }
 
+    @Test fun categoryRearrange() {
+        var saved: Pair<String, List<String>>? = null
+        compose.setContent { LtvTheme(true) { TvCategory(shotLineup, shotPrefs, "Bangla News", {}, {}, { c, ids -> saved = c to ids }) } }
+        compose.waitForIdle()
+        key(Key.DirectionRight)
+        val first = shotLineup.inCategory("Bangla News").map { it.channel.id }
+        key(Key.Menu)            // lift (same as holding OK)
+        key(Key.DirectionRight)  // one place right
+        key(Key.DirectionCenter) // drop
+        assertEquals("Bangla News", saved?.first)
+        assertEquals(listOf(first[1], first[0]) + first.drop(2), saved?.second)
+    }
+
     @Test fun favoritesMoveMode() {
         var saved: List<String>? = null
         compose.setContent { LtvTheme(true) { TvFavorites(shotLineup, shotPrefs, { saved = it }, {}, {}) } }
