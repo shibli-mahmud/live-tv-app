@@ -1,5 +1,10 @@
 package app.livetv.ui.screens
 
+import app.livetv.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.Image
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
@@ -357,6 +362,7 @@ private fun Hint(key: String, label: String) {
 fun TvOnboarding(onDone: () -> Unit) {
     val btn = remember { FocusRequester() }
     BackHandler(onBack = onDone)
+    Box(Modifier.fillMaxSize()) {
     Row(
         Modifier.fillMaxSize().background(LtvColors.bgBase).padding(horizontal = 72.dp, vertical = 40.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(56.dp),
@@ -384,6 +390,15 @@ fun TvOnboarding(onDone: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             TvButton("Got it", onDone, fr = btn, height = 42.dp)
         }
+    }
+    // Maker credit (BRANDING.md B4): not focusable.
+    Row(
+        Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 24.dp).alpha(0.75f),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Image(painterResource(R.drawable.brand_studio_shibli_mark), null, Modifier.size(22.dp), contentScale = ContentScale.Fit)
+        Text("Studio Shibli", color = LtvColors.textSecondary, style = ts(12.sp, 500))
+    }
     }
     InitialFocus(btn)
 }
