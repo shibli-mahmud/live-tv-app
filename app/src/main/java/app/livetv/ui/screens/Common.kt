@@ -1,5 +1,13 @@
 package app.livetv.ui.screens
 
+import app.livetv.R
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -121,13 +129,34 @@ fun TvButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
 /** Splash / first sync (HANDOVER §4.4-1): app mark, "Getting channels…" and the three-dot loader. */
 @Composable
 fun SplashScreen(tv: Boolean) {
-    Box(Modifier.fillMaxSize().background(LtvColors.bgBase), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            AppMark(if (tv) 72.dp else 88.dp)
-            Text("Getting channels…", color = LtvColors.textSecondary, style = ts(if (tv) 14.sp else 15.sp, 500))
-            DotsLoader()
+    Box(Modifier.fillMaxSize().background(LtvColors.bgBase)) {
+        // Centre block at 40% of the height (BRANDING.md B2).
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.weight(4f))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                AppIconArt(if (tv) 96.dp else 88.dp, if (tv) 22.dp else 20.dp)
+                Text("Getting channels…", color = LtvColors.textSecondary, style = ts(if (tv) 14.sp else 15.sp, 500))
+                DotsLoader()
+            }
+            Spacer(Modifier.weight(6f))
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).then(if (tv) Modifier.padding(bottom = 24.dp) else Modifier.navigationBarsPadding().padding(bottom = 32.dp)),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("MADE BY", color = LtvColors.textTertiary, style = ts(12.sp, 700).copy(letterSpacing = 0.14.em))
+            Image(
+                painterResource(R.drawable.brand_studio_shibli_wordmark), "Studio Shibli",
+                Modifier.height(if (tv) 28.dp else 24.dp).alpha(0.9f), contentScale = ContentScale.Fit,
+            )
         }
     }
+}
+
+/** The designer's 512 px app icon art (adaptive launcher icons can't be drawn by Compose). */
+@Composable
+fun AppIconArt(size: Dp, radius: Dp, modifier: Modifier = Modifier) {
+    Image(painterResource(R.drawable.app_icon_art), null, modifier.size(size).clip(RoundedCornerShape(radius)), contentScale = ContentScale.Crop)
 }
 
 // SPEC-ONLY
@@ -140,7 +169,7 @@ fun NoListScreen(tv: Boolean, onRetry: () -> Unit) {
             Modifier.width(if (tv) 380.dp else 320.dp).background(LtvColors.surface1, RoundedCornerShape(16.dp)).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppMark(56.dp)
+            AppIconArt(56.dp, 14.dp)
             Text("Can't get the channel list", color = LtvColors.textPrimary, style = ts(18.sp, 800))
             Text(
                 "Check that this device is online, then try again.",

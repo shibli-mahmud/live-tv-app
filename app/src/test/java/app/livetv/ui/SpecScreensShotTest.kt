@@ -73,6 +73,7 @@ class PhoneSpecShotTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun category() = compose.shot("p4-2-phone-category", isTv = false) { PhoneCategory(shotLineup, shotPrefs, "Sports", {}, {}) }
+    @Test fun splash() = compose.shot("b2-phone-splash", isTv = false) { SplashScreen(false) }
     @Test fun search() = compose.shot("p4-2-phone-search", isTv = false) { PhoneSearch(shotLineup, shotPrefs, {}, {}, initialQuery = "sports") }
     @Test fun favorites() = compose.shot("p4-2-phone-favorites", isTv = false) { PhoneFavorites(shotLineup, shotPrefs, {}, {}, {}, {}) }
     @Test fun settings() = compose.shot("p4-2-phone-settings", isTv = false) { SettingsScreen(false, shotLineup, shotLineup.list.categories, shotPrefs, false, NoopSettings) {} }
